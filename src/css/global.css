@@ -1,6 +1,14 @@
 @import 'tailwindcss';
 
 @theme {
+  /* v2 palette + type, after nays.tech: ink bg, "paper" text in alpha tiers. */
+  --color-ink: #0a0a0a;
+  --color-paper: #fcfeff;
+  --font-display: "Pirata One", system-ui, sans-serif;
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --default-transition-timing-function: var(--ease-out-strong);
+  --default-transition-duration: 200ms;
+
   --color-scooter-50: #effbfc;
   --color-scooter-100: #d6f5f7;
   --color-scooter-200: #b2eaef;
@@ -85,12 +93,12 @@ html {
   -moz-osx-font-smoothing: grayscale;
 
   color-scheme: dark;
-  background-color: #131313;
+  background-color: var(--color-ink);
 }
 
 body {
   letter-spacing: 0.03rem;
-  color: #e5e5e5;
+  color: rgb(252 254 255 / 0.86);
   animation: fade-in 0.3s ease-out both;
 }
 
@@ -101,11 +109,11 @@ body {
 }
 
 .active .nav-indicator {
-  @apply bg-neutral-200 w-16;
+  @apply bg-paper w-16;
 }
 
 .active .nav-text {
-  @apply text-neutral-200;
+  @apply text-paper;
 }
 
 @font-face {
@@ -183,6 +191,8 @@ body {
   user-select: none;
   pointer-events: none;
   --h: 64px;
+  --bg: var(--color-ink);
+  --transparent: transparent;
   position: fixed;
   top: 0;
   left: 0;

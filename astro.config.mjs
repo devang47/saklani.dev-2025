@@ -11,9 +11,6 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
   },
-  image: {
-    domains: ["www.datocms-assets.com"],
-  },
   site: "https://saklani.dev",
   // Astro 7 defaults to "jsx" whitespace stripping; keep v6 rendering.
   compressHTML: true,

@@ -1,0 +1,121 @@
+---
+// Hover/focus preview cards for links inside any [data-hover-preview] element.
+// Markdown: [label](url "Some text")               -> text card
+//           [label](url "/previews/x.jpg | Caption") -> image card (caption optional)
+---
+
+<div class="hp-card" aria-hidden="true"></div>
+
+<style is:global>
+  .hp-card {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 50;
+    width: max-content;
+    max-width: min(22rem, calc(100vw - 32px));
+    padding: 6px;
+    border-radius: 22px;
+    border: 1px solid rgb(252 254 255 / 0.14);
+    background: var(--color-ink);
+    box-shadow: 0 28px 70px -24px rgb(0 0 0 / 0.85), 0 10px 28px -16px rgb(0 0 0 / 0.7);
+    pointer-events: none;
+    opacity: 0;
+    scale: 0.96;
+    filter: blur(4px);
+    transition: opacity 0.25s var(--ease-out-strong), scale 0.35s var(--ease-out-strong),
+      filter 0.25s var(--ease-out-strong);
+  }
+  .hp-card[data-open] { opacity: 1; scale: 1; filter: none; }
+  .hp-card[data-kind="image"] { width: min(22rem, calc(100vw - 32px)); }
+  .hp-card img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: 16px;
+    background: rgb(252 254 255 / 0.07);
+  }
+  .hp-caption {
+    padding: 0.5rem 0.55rem 0.25rem;
+    text-align: center;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgb(252 254 255 / 0.62);
+  }
+  .hp-text {
+    max-width: 19rem;
+    padding: 1rem 1.15rem;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: rgb(252 254 255 / 0.85);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hp-card { transition: opacity 0.15s; scale: 1; filter: none; }
+  }
+</style>
+
+<script>
+  const card = document.querySelector<HTMLElement>(".hp-card")!;
+  const IMG = /^(\S+\.(?:png|jpe?g|webp|gif|avif))\s*(?:\|\s*(.*))?$/i;
+  const GAP = 14;
+
+  // Move each link's title into data-preview so the native tooltip doesn't double up.
+  const links = document.querySelectorAll<HTMLAnchorElement>("[data-hover-preview] a[title]");
+  for (const a of links) {
+    a.dataset.preview = a.title;
+    a.removeAttribute("title");
+    const m = a.dataset.preview.match(IMG);
+    if (m) new Image().src = m[1]; // warm the cache so the card opens with the image ready
+    const desc = m ? m[2] : a.dataset.preview;
+    if (desc) a.setAttribute("aria-description", desc);
+  }
+
+  let current: HTMLAnchorElement | null = null;
+
+  const fill = (preview: string) => {
+    const m = preview.match(IMG);
+    card.dataset.kind = m ? "image" : "text";
+    card.replaceChildren();
+    if (m) {
+      const img = new Image();
+      img.src = m[1];
+      img.alt = "";
+      card.append(img);
+      if (m[2]) card.append(Object.assign(document.createElement("p"), { className: "hp-caption", textContent: m[2] }));
+    } else {
+      card.append(Object.assign(document.createElement("p"), { className: "hp-text", textContent: preview }));
+    }
+  };
+
+  // Centre on x (cursor, or the link for keyboard focus); sit above the link, or below if no room.
+  const place = (x: number) => {
+    if (!current) return;
+    const r = current.getBoundingClientRect();
+    const w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.min(Math.max(16, x - w / 2), innerWidth - w - 16);
+    const above = r.top - GAP - h;
+    const top = above > 8 ? above : r.bottom + GAP;
+    card.style.translate = `${left}px ${top}px`;
+    card.style.transformOrigin = above > 8 ? "bottom center" : "top center";
+  };
+
+  const open = (a: HTMLAnchorElement, x?: number) => {
+    current = a;
+    fill(a.dataset.preview!);
+    const r = a.getBoundingClientRect();
+    place(x ?? r.left + r.width / 2);
+    card.toggleAttribute("data-open", true);
+  };
+  const close = () => { current = null; card.removeAttribute("data-open"); };
+
+  for (const a of links) {
+    a.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && open(a, e.clientX));
+    a.addEventListener("pointermove", (e) => current === a && place(e.clientX));
+    a.addEventListener("pointerleave", close);
+    a.addEventListener("focus", () => a.matches(":focus-visible") && open(a));
+    a.addEventListener("blur", close);
+  }
+  addEventListener("scroll", close, { passive: true });
+</script>

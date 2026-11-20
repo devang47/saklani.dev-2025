@@ -1,9 +1,9 @@
 ---
-import type { JobExperience } from "../..";
+import type { CollectionEntry } from "astro:content";
 import Job from "../components/Job.astro";
 
 interface Props {
-  jobs: JobExperience[];
+  jobs: CollectionEntry<"experience">[];
 }
 
 const { jobs } = Astro.props;
@@ -27,15 +27,15 @@ const { jobs } = Astro.props;
 >
   <div class="container mt-10 [&>p:not(:first-of-type)]:mt-4">
     <div
-      class="sticky top-0 bg-[#131313]/60 z-20 -mx-6 mb-4 w-screen px-6 py-5 md:-mx-12 md:px-12 lg:sr-only lg:opacity-0"
+      class="sticky top-0 bg-ink/60 backdrop-blur-sm z-20 -mx-6 mb-4 w-screen px-6 py-5 md:-mx-12 md:px-12 lg:sr-only lg:opacity-0"
     >
-      <h2 class="font-bold tracking-widest text-neutral-200 lg:sr-only">
+      <h2 class="font-display text-2xl uppercase text-paper lg:sr-only">
         Experience
       </h2>
     </div>
 
     <ul class="group/list">
-      {jobs?.map((data) => <Job data={data} />)}
+      {jobs.map((entry) => <Job entry={entry} />)}
     </ul>
   </div>
 </section>

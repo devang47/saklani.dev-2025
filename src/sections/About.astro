@@ -1,5 +1,5 @@
 ---
-const { data } = Astro.props;
+import HoverPreview from "../components/HoverPreview.astro";
 ---
 
 <section
@@ -9,16 +9,19 @@ const { data } = Astro.props;
 >
   <div class="container">
     <div
-      class="sticky top-0 bg-[#131313]/60 z-20 -mx-6 mb-4 w-screen px-6 py-5 md:-mx-12 md:px-12 lg:sr-only lg:opacity-0"
+      class="sticky top-0 bg-ink/60 backdrop-blur-sm z-20 -mx-6 mb-4 w-screen px-6 py-5 md:-mx-12 md:px-12 lg:sr-only lg:opacity-0"
     >
-      <h2 class="font-bold tracking-widest text-neutral-200 lg:sr-only">
+      <h2 class="font-display text-2xl uppercase text-paper lg:sr-only">
         About
       </h2>
     </div>
 
     <div
-      class="text-[15px] [&>p:not(:first-of-type)]:mt-4 first-of-type:[&>p]:mt-6 lg:first-of-type:[&>p]:mt-0 [&_a]:underline underline-offset-2 print:text-black/90"
-      set:html={data}
-    />
+      class="text-[15px] [&>p:not(:first-of-type)]:mt-4 first-of-type:[&>p]:mt-6 lg:first-of-type:[&>p]:mt-0 [&_a]:font-semibold [&_a]:text-paper [&_a]:underline [&_a]:decoration-paper/40 [&_a]:decoration-1 [&_a]:underline-offset-3 [&_a]:transition [&_a:hover]:decoration-paper print:text-black/90"
+      data-hover-preview
+    >
+      <slot />
+    </div>
+    <HoverPreview />
   </div>
 </section>

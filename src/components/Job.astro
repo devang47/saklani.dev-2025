@@ -1,11 +1,12 @@
 ---
-import type { JobExperience } from "../..";
+import type { CollectionEntry } from "astro:content";
 
 interface Props {
-  data: JobExperience;
+  entry: CollectionEntry<"experience">;
 }
 
-const { data } = Astro.props;
+const { entry } = Astro.props;
+const data = entry.data;
 ---
 
 <li class="job-item-wrapper mb-12">
@@ -13,26 +14,26 @@ const { data } = Astro.props;
     class="group relative grid pb-1 transition-all sm:grid-cols-8 sm:gap-8 md:gap-4 lg:hover:opacity-100! lg:group-hover/list:opacity-50"
   >
     <div
-      class="absolute -inset-x-4 -inset-y-4 z-0 hidden rounded-md transition motion-reduce:transition-none lg:-inset-x-6 lg:block lg:group-hover:bg-neutral-800/50 lg:group-hover:shadow-[inset_0_1px_0_0_rgba(148,163,184,0.1)] lg:group-hover:drop-shadow-lg"
+      class="absolute -inset-x-4 -inset-y-4 z-0 hidden rounded-md transition motion-reduce:transition-none lg:-inset-x-6 lg:block lg:group-hover:bg-ink/80 lg:group-hover:shadow-[inset_0_0_0_1px_rgb(252_254_255/0.08)]"
     >
     </div>
 
     <header
-      class="z-10 mb-2 mt-1 text-xs font-semibold uppercase tracking-wide text-neutral-400/80 sm:col-span-2"
-      aria-label={data.startingAndEndingYear}
+      class="z-10 transition-transform duration-500 lg:group-hover:translate-x-1.5 mb-2 mt-1 text-xs font-semibold uppercase tracking-wide text-paper/55 sm:col-span-2"
+      aria-label={data.period}
     >
-      {data.startingAndEndingYear}
+      {data.period}
     </header>
-    <div class="z-10 sm:col-span-6">
-      <h3 class="font-medium leading-snug text-neutral-200">
+    <div class="z-10 transition-transform duration-500 lg:group-hover:translate-x-1.5 sm:col-span-6">
+      <h3 class="font-medium leading-snug text-paper">
         <div>
           <a
-            class="job-item inline-flex items-baseline font-medium leading-tight text-neutral-200 hover:text-scooter-300 focus-visible:text-scooter-300 group/link text-base"
+            class="job-item inline-flex items-baseline font-medium leading-tight text-paper/85 hover:text-paper focus-visible:text-paper group/link text-base"
             href={data.link}
             data-title={data.title}
             target="_blank"
             rel="noreferrer noopener"
-            aria-label="Lead Engineer at Upstatement (opens in a new tab)"
+            aria-label={`${data.title} (opens in a new tab)`}
           >
             <span
               class="absolute -inset-x-4 -inset-y-2.5 hidden rounded-sm md:-inset-x-6 md:-inset-y-4 lg:block"
@@ -54,17 +55,17 @@ const { data } = Astro.props;
             </span>
           </a>
         </div>
-        <div class="text-neutral-400/80 text-sm mt-1" aria-hidden="true">
+        <div class="text-paper/55 text-sm mt-1" aria-hidden="true">
           {data.role}
         </div>
       </h3>
 
-      <div class="mt-2 text-sm leading-normal" set:html={data.description} />
+      <div class="mt-2 text-sm leading-normal" set:html={entry.rendered?.html} />
       <ul class="mt-2 flex flex-wrap" aria-label="Technologies used">
         {
-          data.techUsed.split(" ").map((data, i) => (
+          data.tech.map((data) => (
             <li class="mr-1.5 mt-2">
-              <div class="flex items-center rounded-full bg-scooter-400/10 px-3 py-1 text-xs font-medium leading-5 text-scooter-300 ">
+              <div class="flex items-center rounded-full border border-paper/15 bg-ink/50 px-3 py-0.5 text-xs leading-5 text-paper/70">
                 {data}
               </div>
             </li>

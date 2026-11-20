@@ -1,8 +1,7 @@
 # Portfolio — Devang Saklani
 
-Personal portfolio site for Devang Saklani, a software engineer. Content (about, experience,
-projects and writing) is managed in [DatoCMS](https://datocms.com/) and fetched at build time,
-so the deployed site is fully static.
+Personal portfolio site for Devang Saklani, a software engineer. All content (about, experience,
+projects and writing) lives in Markdown files in this repo, and the site builds fully static.
 
 Design heavily inspired by [Brittany Chiang's portfolio](https://brittanychiang.com/).
 
@@ -13,7 +12,6 @@ Design heavily inspired by [Brittany Chiang's portfolio](https://brittanychiang.
 - [Astro](https://astro.build/) — static site framework
 - [TypeScript](https://www.typescriptlang.org/)
 - [Tailwind CSS v4](https://tailwindcss.com/) (theme lives in `src/css/global.css`)
-- [DatoCMS](https://datocms.com/) — headless CMS (content source, queried via GraphQL)
 - [PostHog](https://posthog.com/) — product analytics
 - [Motion](https://motion.dev/) — animation library
 
@@ -37,15 +35,8 @@ pnpm dev
 
 ## Environment variables
 
-Copy `.env.example` to `.env` and fill in the values:
-
-| Variable          | Required | Used for                                         |
-| :---------------- | :------- | :----------------------------------------------- |
-| `DATOCMS_API_KEY` | Yes      | Fetching page content from DatoCMS at build time |
-
-> Note: the PostHog analytics key/host and the production site URL are currently hardcoded
-> (in `src/components/Posthog.astro` and `astro.config.mjs`) rather than read from the other
-> variables listed in `.env.example`. Reconciling this is tracked in the improvement plan.
+None are required to build. `.env.example` lists the PostHog and site URL variables, but those
+values are currently hardcoded (in `src/components/Posthog.astro` and `astro.config.mjs`).
 
 ## Commands
 
@@ -65,21 +56,43 @@ All commands are run from the project root:
 public/            static assets (fonts, favicons, OG images, robots.txt)
 src/
 ├── assets/        images processed by Astro
-├── components/    reusable UI (Project, Job, Blog, Posthog, Beams)
+├── components/    reusable UI (Project, Job, Blog, DitherBg, HoverPreview, Posthog)
+├── content/       all site content as Markdown (see "Content" below)
 ├── css/           global styles + Tailwind theme
 ├── icons/         inline SVG icon components
 ├── layouts/       Layout.astro — the shared HTML shell + <head> metadata
 ├── pages/         routes — index.astro (home) and 404.astro
 ├── sections/      page sections (Header, About, Experience, Projects, Writing, Footer, Game)
-├── store.ts       the DatoCMS GraphQL query
+├── content.config.ts  frontmatter schemas for the content collections
 └── utils.ts       small client-side helpers
-index.d.ts         shared TypeScript types for the CMS response
 ```
 
 ## Content
 
-Page content is defined by the `PAGE_CONTENT_QUERY` GraphQL query in `src/store.ts` and typed
-in `index.d.ts`. Update content in the DatoCMS project rather than in this repo.
+Everything lives in `src/content/`:
+
+| Path                       | What                                                               |
+| :------------------------- | :----------------------------------------------------------------- |
+| `home.md`                  | name, subtitle, description and social links (frontmatter); body is the About text |
+| `experience/NN-name.md`    | one job per file: `title`, `role`, `period`, `link`, `tech`; body is the description |
+| `projects/NN-name.md`      | one project per file: `title`, `link`, `tech`, `image`, `imageAlt`; body is the description |
+| `writing/NN-name.md`       | one post per file: `title`, `year`, `link`, `image`, `imageAlt`     |
+
+Entries are ordered by filename, so the `NN-` prefix sets the order. Images sit next to the
+Markdown and are referenced relatively (`image: ./call-assist.webp`); Astro optimizes them.
+Frontmatter is validated by the schemas in `src/content.config.ts`, so a typo fails the build.
+
+### Hover previews
+
+Links in the About text show a preview card on hover or keyboard focus. Use the Markdown link
+title:
+
+```md
+[Simple](https://simple.dev/ "Text shown in the card")
+[Devang Saklani](https://example.com "/previews/devang.jpg | Optional caption")
+```
+
+A title that starts with an image path shows the image (put files in `public/previews/`).
 
 ## Easter egg
 
