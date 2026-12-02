@@ -3,8 +3,6 @@
 Personal portfolio site for Devang Saklani, a software engineer. All content (about, experience,
 projects and writing) lives in Markdown files in this repo, and the site builds fully static.
 
-Design heavily inspired by [Brittany Chiang's portfolio](https://brittanychiang.com/).
-
 🔗 Live: [saklani.dev](https://saklani.dev)
 
 ## Stack
@@ -71,12 +69,12 @@ src/
 
 Everything lives in `src/content/`:
 
-| Path                       | What                                                               |
-| :------------------------- | :----------------------------------------------------------------- |
-| `home.md`                  | name, subtitle, description and social links (frontmatter); body is the About text |
-| `experience/NN-name.md`    | one job per file: `title`, `role`, `period`, `link`, `tech`; body is the description |
-| `projects/NN-name.md`      | one project per file: `title`, `link`, `tech`, `image`, `imageAlt`; body is the description |
-| `writing/NN-name.md`       | one post per file: `title`, `year`, `link`, `image`, `imageAlt`     |
+| Path                    | What                                                                                        |
+| :---------------------- | :------------------------------------------------------------------------------------------ |
+| `home.md`               | name, subtitle, description and social links (frontmatter); body is the About text          |
+| `experience/NN-name.md` | one job per file: `title`, `role`, `period`, `link`, `tech`; body is the description        |
+| `projects/NN-name.md`   | one project per file: `title`, `link`, `tech`, `image`, `imageAlt`; body is the description |
+| `writing/NN-name.md`    | one post per file: `title`, `year`, `link`, `image`, `imageAlt`                             |
 
 Entries are ordered by filename, so the `NN-` prefix sets the order. Images sit next to the
 Markdown and are referenced relatively (`image: ./call-assist.webp`); Astro optimizes them.

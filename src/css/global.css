@@ -4,7 +4,7 @@
   /* v2 palette + type, after nays.tech: ink bg, "paper" text in alpha tiers. */
   --color-ink: #0a0a0a;
   --color-paper: #fcfeff;
-  --font-display: "Pirata One", system-ui, sans-serif;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --default-transition-timing-function: var(--ease-out-strong);
   --default-transition-duration: 200ms;
