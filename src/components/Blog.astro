@@ -1,12 +1,13 @@
 ---
 import { Image } from "astro:assets";
-import type { IBlog } from "../..";
+import type { CollectionEntry } from "astro:content";
 
 interface Props {
-  data: IBlog;
+  entry: CollectionEntry<"writing">;
 }
 
-const { data } = Astro.props;
+const { entry } = Astro.props;
+const data = entry.data;
 ---
 
 <li class="mb-12">
@@ -14,28 +15,27 @@ const { data } = Astro.props;
     class="group relative grid grid-cols-8 gap-4 transition-all sm:items-center sm:gap-8 md:gap-4 lg:hover:opacity-100! lg:group-hover/list:opacity-50"
   >
     <div
-      class="absolute -inset-x-4 -inset-y-4 z-0 hidden rounded-md transition motion-reduce:transition-none lg:-inset-x-6 lg:block lg:group-hover:bg-neutral-800/50 lg:group-hover:shadow-[inset_0_1px_0_0_rgba(148,163,184,0.1)] lg:group-hover:drop-shadow-lg"
+      class="absolute -inset-x-4 -inset-y-4 z-0 hidden rounded-md transition motion-reduce:transition-none lg:-inset-x-6 lg:block lg:group-hover:bg-ink/80 lg:group-hover:shadow-[inset_0_0_0_1px_rgb(252_254_255/0.08)]"
     >
     </div>
 
     <Image
-      alt={data.image.alt || data.title}
-      src={data.image.url}
+      alt={data.imageAlt}
+      src={data.image}
       width={200}
-      height={Math.round((200 * data.image.height) / data.image.width)}
       densities={[1, 2]}
-      class="z-10 col-span-2 rounded-sm border-2 border-slate-200/10 transition group-hover:border-slate-200/30 sm:col-span-2"
+      class="z-10 col-span-2 rounded-sm border border-paper/10 grayscale transition duration-500 group-hover:grayscale-0 group-hover:border-paper/30 sm:col-span-2"
     />
 
-    <div class="z-10 col-span-6">
+    <div class="z-10 transition-transform duration-500 lg:group-hover:translate-x-1.5 col-span-6">
       <p class="-mt-1 text-sm font-semibold leading-6">{data.year}</p>
       <h3 class="-mt-1">
         <a
-          class="inline-flex items-baseline font-medium leading-tight text-neutral-200 hover:text-scooter-300 focus-visible:text-scooter-300 group/link text-base"
+          class="inline-flex items-baseline font-medium leading-tight text-paper/85 hover:text-paper focus-visible:text-paper group/link text-base"
           href={data.link}
           target="_blank"
           rel="noreferrer noopener"
-          aria-label="Integrating Algolia Search with WordPress Multisite (opens in a new tab)"
+          aria-label={`${data.title} (opens in a new tab)`}
         >
           <span
             class="absolute -inset-x-4 -inset-y-2.5 hidden rounded-sm md:-inset-x-6 md:-inset-y-4 lg:block"

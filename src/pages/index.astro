@@ -1,7 +1,7 @@
 ---
-import type { QueryResponse } from "../..";
+import { getCollection } from "astro:content";
 import Layout from "../layouts/Layout.astro";
-import { PAGE_CONTENT_QUERY } from "../store";
+import { frontmatter as home, Content as AboutContent } from "../content/home.md";
 
 import Header from "../sections/Header.astro";
 import About from "../sections/About.astro";
@@ -10,26 +10,10 @@ import Projects from "../sections/Projects.astro";
 import Writing from "../sections/Writing.astro";
 import Footer from "../sections/footer/Footer.astro";
 
-const response = await fetch("https://graphql.datocms.com/", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-    Authorization: `Bearer ${import.meta.env.DATOCMS_API_KEY}`,
-  },
-  body: JSON.stringify({
-    query: PAGE_CONTENT_QUERY,
-  }),
-});
-
-const json: { data?: { home: QueryResponse }; errors?: unknown } =
-  await response.json();
-if (!response.ok || json.errors || !json.data) {
-  throw new Error(
-    `DatoCMS request failed (${response.status}): ${JSON.stringify(json.errors ?? json)}`
-  );
-}
-const data = json.data.home;
+const byId = <T extends { id: string }>(a: T, b: T) => a.id.localeCompare(b.id);
+const jobs = (await getCollection("experience")).sort(byId);
+const projects = (await getCollection("projects")).sort(byId);
+const blogs = (await getCollection("writing")).sort(byId);
 ---
 
 <Layout>
@@ -47,21 +31,21 @@ const data = json.data.home;
 
       <section class="lg:flex lg:justify-between lg:gap-4">
         <Header
-          title={data.titleH1}
-          description={data.description}
-          subtitle={data.subtitleH2}
-          gmailLink={data.gmailLink}
-          githubLink={data.githubLink}
-          linkedinLink={data.linkedinLink}
-          resumeLink={data.resumeLink}
-          twitterLink={data.twitterLink}
-          upworkLink={data.upworkLink}
+          title={home.title}
+          description={home.description}
+          subtitle={home.subtitle}
+          gmailLink={home.links.gmail}
+          githubLink={home.links.github}
+          linkedinLink={home.links.linkedin}
+          resumeLink={home.links.resume}
+          twitterLink={home.links.twitter}
+          upworkLink={home.links.upwork}
         />
         <main id="content" class="pt-20 md:pt-24 lg:w-1/2 lg:py-24">
-          <About data={data.about} />
-          <Experience jobs={data.jobExperiences} />
-          <Projects projects={data.projects} />
-          <Writing blogs={data.blogs} />
+          <About><AboutContent /></About>
+          <Experience jobs={jobs} />
+          <Projects projects={projects} />
+          <Writing blogs={blogs} />
         </main>
       </section>
     </div>

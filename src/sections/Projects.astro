@@ -1,9 +1,9 @@
 ---
-import type { IProject } from "../..";
+import type { CollectionEntry } from "astro:content";
 import Project from "../components/Project.astro";
 
 interface Props {
-  projects: IProject[];
+  projects: CollectionEntry<"projects">[];
 }
 
 const { projects } = Astro.props;
@@ -27,27 +27,27 @@ const { projects } = Astro.props;
 >
   <div class="container mt-10 [&>p:not(:first-of-type)]:mt-4">
     <div
-      class="sticky top-0 bg-[#131313]/60 z-20 -mx-6 mb-4 w-screen px-6 py-5 md:-mx-12 md:px-12 lg:sr-only"
+      class="sticky top-0 bg-ink/60 backdrop-blur-sm z-20 -mx-6 mb-4 w-screen px-6 py-5 md:-mx-12 md:px-12 lg:sr-only"
     >
-      <h2 class="font-bold tracking-widest text-neutral-200 lg:sr-only">
+      <h2 class="font-display text-2xl font-semibold tracking-[-0.03em] text-paper lg:sr-only">
         Projects
       </h2>
     </div>
 
     <ul class="group/list">
-      {projects?.map((data) => <Project data={data} />)}
+      {projects.map((entry) => <Project entry={entry} />)}
     </ul>
 
     <div class="mt-12">
       <a
-        class="all-projects-link inline-flex items-center font-medium text-sm leading-tight text-neutral-400 hover:text-neutral-200 group"
+        class="all-projects-link inline-flex items-center font-medium text-sm leading-tight text-paper/55 hover:text-paper group"
         aria-label="View Full Project Archive"
         href="https://github.com/Devang47?tab=repositories"
         target="_blank"
         rel="noopener noreferrer"
       >
         <span
-          class="border-b border-transparent pb-px transition group-hover:border-scooter-300 motion-reduce:transition-none"
+          class="border-b border-transparent pb-px transition group-hover:border-paper motion-reduce:transition-none"
         >
           View Full Project Archive
         </span>

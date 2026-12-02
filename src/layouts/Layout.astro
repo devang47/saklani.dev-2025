@@ -1,5 +1,6 @@
 ---
 import Posthog from "../components/Posthog.astro";
+import DitherBg from "../components/DitherBg.astro";
 import "../css/global.css";
 
 const metadata = {
@@ -58,10 +59,14 @@ const metadata = {
     <meta name="twitter:image" content={metadata.twitter.images.url} />
     {metadata.icons.map((icon, index) => <link rel="icon" href={icon.url} />)}
     <link rel="manifest" href="https://saklani.dev/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&display=swap" rel="stylesheet" />
     <Posthog />
   </head>
 
-  <body class="leading-relaxed antialiased selection:bg-white/10">
+  <body class="leading-relaxed antialiased selection:bg-paper selection:text-ink">
+    <DitherBg />
     <slot />
   </body>
 </html>

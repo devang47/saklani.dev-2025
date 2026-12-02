@@ -17,11 +17,9 @@ const year = new Date().getFullYear();
   trigger?.addEventListener("click", showHiddenGame);
 </script>
 
-<footer class="border-y border-neutral-800 text-xs text-neutral-400/80">
-  <div
-    class="flex items-center justify-between max-w-(--breakpoint-xl) px-6 md:px-12 lg:px-24 mx-auto py-4"
-  >
-    <div>Designed and developed by Devang.</div>
+<footer class="border-y border-paper/10 text-[11px] tracking-[0.16em] text-paper/55">
+  <div class="flex items-center justify-between max-w-(--breakpoint-xl) px-6 md:px-12 lg:px-24 mx-auto py-4">
+    <div>Saklani.dev</div>
     <div class="flex items-center gap-4">
       <p>{year}</p>
       <div id="hidden-section-trigger" class="print:hidden cursor-pointer">
@@ -33,7 +31,7 @@ const year = new Date().getFullYear();
 
 <div
   id="hidden-game"
-  class="hidden print:hidden py-10 text-center text-neutral-400 text-sm"
+  class="hidden print:hidden py-10 text-center text-paper/55 text-sm"
 >
   <Game />
 </div>

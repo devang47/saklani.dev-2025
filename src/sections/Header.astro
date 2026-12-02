@@ -51,51 +51,43 @@ const {
   });
 </script>
 
-<section
-  class="lg:sticky lg:top-0 lg:flex lg:max-h-screen lg:w-1/2 lg:flex-col lg:justify-between pt-32 pb-20 md:py-24"
->
+<section class="lg:sticky lg:top-0 lg:flex lg:max-h-screen lg:w-1/2 lg:flex-col lg:justify-between pt-32 pb-20 md:py-24">
   <div class="w-full header">
     <h1
       id="title"
-      class="heading text-3xl w-fit font-bold text-neutral-100 print:text-black sm:text-4xl"
+      class="heading font-display font-semibold text-3xl sm:text-4xl leading-none tracking-[-0.04em] w-fit text-paper print:text-black"
     >
       {title}
     </h1>
-    <h3
-      class="subheading mt-2 md:mt-3 font-semibold text-neutral-300 print:text-black text-sm sm:text-lg"
-    >
+    <h3 class="subheading mt-2 md:mt-3 font-semibold text-paper/80 print:text-black text-sm sm:text-lg">
       {subtitle}
     </h3>
 
-    <p
-      class="description mt-4 max-w-xs leading-normal text-neutral-400 print:text-black text-[15px]"
-    >
+    <p class="description mt-4 max-w-xs leading-normal text-paper/70 print:text-black text-[15px]">
       {description}
     </p>
 
     <nav class="nav hidden lg:block" aria-label="In-page jump links">
       <ul class="mt-24 w-max">
-        {
-          ["About", "Experience", "Projects"].map((item, i) => (
-            <li class="nav-item">
-              <a
-                class="group flex items-center py-3"
-                aria-label={`Jump to ${item} section`}
-                href={"#" + item.toLowerCase()}
-              >
-                <span class="nav-indicator mr-4 h-px w-8 bg-neutral-600 transition-all group-hover:w-16 group-hover:bg-neutral-200 group-focus-visible:w-16 group-focus-visible:bg-neutral-200 motion-reduce:transition-none" />
-                <span class="nav-text text-xs font-bold uppercase tracking-widest text-neutral-400/80 group-hover:text-neutral-200 group-focus-visible:text-neutral-200">
-                  {item}
-                </span>
-              </a>
-            </li>
-          ))
-        }
+        {["About", "Experience", "Projects"].map((item, i) => (
+          <li class="nav-item">
+            <a
+              class="group flex items-center py-3"
+              aria-label={`Jump to ${item} section`}
+              href={"#" + item.toLowerCase()}
+            >
+              <span class="nav-indicator mr-4 h-px w-8 bg-paper/30 transition-all duration-300 group-hover:w-16 group-hover:bg-paper group-focus-visible:w-16 group-focus-visible:bg-paper motion-reduce:transition-none" />
+              <span class="nav-text text-xs font-bold uppercase tracking-widest text-paper/55 group-hover:text-paper group-focus-visible:text-paper">
+                {item}
+              </span>
+            </a>
+          </li>
+        ))}
       </ul>
     </nav>
   </div>
 
-  <div class="flex items-center gap-5 mt-8 *:p-1">
+  <div class="flex items-center gap-5 mt-8 *:p-1 *:text-paper/55 *:transition *:hover:-translate-y-0.5 *:hover:text-paper">
     <a
       target="_blank"
       class="social-link"

@@ -1,9 +1,9 @@
 ---
-import type { IBlog } from "../..";
+import type { CollectionEntry } from "astro:content";
 import Blog from "../components/Blog.astro";
 
 interface Props {
-  blogs: IBlog[];
+  blogs: CollectionEntry<"writing">[];
 }
 
 const { blogs } = Astro.props;
@@ -15,15 +15,15 @@ const { blogs } = Astro.props;
   aria-label="Blog posts"
 >
   <div
-    class="sticky top-0 bg-[#131313]/60 z-20 -mx-6 mb-4 w-screen px-6 py-5 md:-mx-12 md:px-12 lg:sr-only lg:opacity-0"
+    class="sticky top-0 bg-ink/60 backdrop-blur-sm z-20 -mx-6 mb-4 w-screen px-6 py-5 md:-mx-12 md:px-12 lg:sr-only lg:opacity-0"
   >
-    <h2 class="font-bold tracking-widest text-neutral-200 lg:sr-only">
+    <h2 class="font-display text-2xl font-semibold tracking-[-0.03em] text-paper lg:sr-only">
       Writing
     </h2>
   </div>
   <div>
     <ul class="group/list">
-      {blogs?.map((data, i) => <Blog data={data} />)}
+      {blogs.map((entry) => <Blog entry={entry} />)}
     </ul>
   </div>
 </section>

@@ -1,0 +1,132 @@
+<canvas data-dither aria-hidden="true"></canvas>
+<div class="dither-vignette" aria-hidden="true"></div>
+
+<style>
+  /* Transparent canvas behind content: put the page bg color on <html>, not <body>, or body paints over it. */
+  canvas, .dither-vignette { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+  /* Later sibling, so it paints over the canvas: darkens the edges, heaviest in the corners. */
+  .dither-vignette { background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, rgb(10 10 10 / 0.55) 75%, #0a0a0a 100%); }
+</style>
+
+<script>
+  // Port of the nays.tech background. Shaders are hand-minified (bundlers don't touch strings).
+  // Sim: phase field advected by curl noise + cursor drag, relaxing to a drifting fbm "base".
+  // Display: phase -> ribbons + veins + haze -> 8x8 bayer dither, 2px cells.
+  const VS = 'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0,1);}';
+  const SIM = 'precision highp float;varying vec2 v;uniform sampler2D P;uniform vec2 R,M,D;uniform float T,S,I;' +
+    'float h(vec2 p){p=fract(p*vec2(123.34,233.53));p=fract(p+dot(p,p+23.234));return fract(p.x*p.y);}' +
+    'float n(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+1.),u.x),u.y);}' +
+    'float f(vec2 p,int o){float v=0.,a=.5;for(int i=0;i<4;i++){if(i>=o)break;v+=a*n(p);p=p*2.+17.;a*=.5;}return v;}' +
+    'float c(vec2 p,float t,float s,int o){return f(vec2(p.x*s+t*.15,p.y*s+11.7-t*.12),o);}' +
+    'vec2 C(vec2 p,float t,float s,int o){vec2 e=vec2(.012,0);return vec2(c(p+e.yx,t,s,o)-c(p-e.yx,t,s,o),c(p-e,t,s,o)-c(p+e,t,s,o))/.024;}' +
+    'float B(vec2 u,float t){float s=t*.008;for(float i=1.;i<6.;i++){u.x+=.09/i*cos(s+i*4.*u.y);u.y+=.09/i*cos(s+i*3.2*u.x);}' +
+    'float r=t*.012;u*=2.4;return f(u+.9*vec2(f(u+vec2(r,5.2),3),f(u+vec2(9.3,1.7-r),3))-vec2(0,r),4);}' +
+    'void main(){vec2 w=vec2(v.x*R.x/R.y,v.y);float b=B(w,T);if(I>.5){gl_FragColor=vec4(b,b,0,1);return;}' +
+    'vec2 V=(C(w,T,1.1,3)+.55*C(w+vec2(5.3,8.1),T*.7+40.,2.9,2))*.3,m=(v-M)*R;' +
+    'gl_FragColor=vec4(mix(texture2D(P,v-(V*S+D*exp(-dot(m,m)/1156.)*1.3)/R).x,b,1.-pow(.97,S)),b,0,1);}';
+  const DSP = 'precision highp float;uniform sampler2D P;uniform vec2 R,Q;uniform float K;' +
+    'float b(vec2 a){a=floor(a);return fract(a.x/2.+a.y*a.y*.75);}' +
+    'float s(vec2 u){return texture2D(P,u).x;}' +
+    'void main(){vec2 g=floor(gl_FragCoord.xy/K),u=(g+.5)*K/Q,t=vec2(1./R.x,0),k=vec2(0,1./R.y);vec4 c=texture2D(P,u);' +
+    'float e=smoothstep(.13,.4,c.y),l=length(vec2(s(u+t)-s(u-t),s(u+k)-s(u-k)))*4.+1e-4,' +
+    'd=clamp(smoothstep(.5,.4,abs(fract(c.x*3.2)-.5)*2.)*mix(.16,1.,e)+smoothstep(2.05,.95,abs(fract(c.x*8.+.5)-.5)/l)*mix(.5,1.,e)+.05*smoothstep(.14,.5,c.y),0.,1.),' +
+    'a=step(.5,.55*pow(d,1.8)+(b(g*.25)*.25+b(g*.5))*.25+b(g)-.5)*.2;gl_FragColor=vec4(vec3(.86,.88,.92)*a,a);}';
+
+  const cv = document.querySelector<HTMLCanvasElement>('canvas[data-dither]')!;
+  const gl = cv.getContext('webgl2', { antialias: false, powerPreference: 'low-power' });
+
+  if (gl?.getExtension('EXT_color_buffer_float')) {
+    const prog = (fs: string) => {
+      const p = gl.createProgram()!;
+      for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]] as const) {
+        const s = gl.createShader(type)!;
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        gl.attachShader(p, s);
+      }
+      gl.bindAttribLocation(p, 0, 'a');
+      gl.linkProgram(p);
+      const u: Record<string, WebGLUniformLocation | null> = {};
+      for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--; ) {
+        const name = gl.getActiveUniform(p, i)!.name;
+        u[name] = gl.getUniformLocation(p, name);
+      }
+      return [p, u] as const;
+    };
+    const [sim, su] = prog(SIM);
+    const [dsp, du] = prog(DSP);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    const H = 256;
+    const target = (w: number) => {
+      const t = gl.createTexture()!, f = gl.createFramebuffer()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, H);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      return [t, f] as const;
+    };
+
+    let W = 0, tg: (readonly [WebGLTexture, WebGLFramebuffer])[] = [], seed = 1, frame = 0, dpr = 1, time = 0, last = 0;
+    let tx = .5, ty = .5, mx = .5, my = .5, px = .5, py = .5;
+    const run = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const resize = () => {
+      dpr = Math.min(1.5, devicePixelRatio);
+      cv.width = innerWidth * dpr;
+      cv.height = innerHeight * dpr;
+      const w = Math.min(640, Math.max(64, Math.round(H * innerWidth / innerHeight)));
+      if (w !== W) {
+        tg.forEach(([t, f]) => { gl.deleteTexture(t); gl.deleteFramebuffer(f); });
+        W = w; tg = [target(w), target(w)]; seed = 1;
+      }
+    };
+
+    const tick = (now: number) => {
+      const step = run ? 6 * Math.min((now - last) / 1e3, .05) : 0;
+      last = now; time += step;
+      mx += (tx - mx) * .18; my += (ty - my) * .18;
+      let dx = (mx - px) * W, dy = (my - py) * H;
+      const len = Math.hypot(dx, dy);
+      if (len > 6) { dx *= 6 / len; dy *= 6 / len; }
+      px = mx; py = my;
+      const [src, dst] = frame++ % 2 ? [tg[1], tg[0]] : tg;
+
+      gl.useProgram(sim);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst[1]);
+      gl.viewport(0, 0, W, H);
+      gl.bindTexture(gl.TEXTURE_2D, src[0]);
+      gl.uniform2f(su.R, W, H);
+      gl.uniform2f(su.M, mx, my);
+      gl.uniform2f(su.D, dx, dy);
+      gl.uniform1f(su.T, time);
+      gl.uniform1f(su.S, step);
+      gl.uniform1f(su.I, seed);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      seed = 0;
+
+      gl.useProgram(dsp);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cv.width, cv.height);
+      gl.bindTexture(gl.TEXTURE_2D, dst[0]);
+      gl.uniform2f(du.R, W, H);
+      gl.uniform2f(du.Q, cv.width, cv.height);
+      gl.uniform1f(du.K, 2 * dpr);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      if (run) requestAnimationFrame(tick); // rAF pauses itself in hidden tabs
+    };
+
+    addEventListener('pointermove', e => { tx = e.clientX / innerWidth; ty = 1 - e.clientY / innerHeight; }, { passive: true });
+    addEventListener('resize', () => { resize(); if (!run) tick(0); });
+    resize();
+    requestAnimationFrame(tick);
+  }
+</script>
