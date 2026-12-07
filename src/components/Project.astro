@@ -15,7 +15,7 @@ const data = entry.data;
     class="group relative grid gap-4 pb-1 transition-all sm:grid-cols-8 sm:gap-8 md:gap-4 lg:hover:opacity-100! lg:group-hover/list:opacity-50"
   >
     <div
-      class="absolute -inset-x-4 -inset-y-4 z-0 hidden rounded-md transition motion-reduce:transition-none lg:-inset-x-6 lg:block lg:group-hover:bg-ink/80 lg:group-hover:shadow-[inset_0_0_0_1px_rgb(252_254_255/0.08)]"
+      class="absolute -inset-x-4 -inset-y-4 z-0 hidden rounded-md transition motion-reduce:transition-none lg:-inset-x-6 lg:block lg:group-hover:bg-ink/80 lg:group-hover:inset-ring lg:group-hover:inset-ring-paper/8"
     >
     </div>
     <div class="z-10 transition-transform duration-500 lg:group-hover:translate-x-1.5 sm:order-2 sm:col-span-6">
@@ -65,7 +65,7 @@ const data = entry.data;
     </div>
     <Image
       alt={data.imageAlt}
-      class="rounded-sm border border-paper/10 grayscale transition duration-500 group-hover:grayscale-0 group-hover:border-paper/30 sm:order-1 sm:col-span-2 sm:translate-y-1"
+      class:list={["rounded-sm border border-paper/10 grayscale transition duration-500 group-hover:grayscale-0 group-hover:border-paper/30 sm:order-1 sm:col-span-2 sm:translate-y-1", data.invertInLight && "light:invert"]}
       src={data.image}
       width={200}
       densities={[1, 2]}

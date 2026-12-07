@@ -5,7 +5,7 @@
   /* Transparent canvas behind content: put the page bg color on <html>, not <body>, or body paints over it. */
   canvas, .dither-vignette { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
   /* Later sibling, so it paints over the canvas: darkens the edges, heaviest in the corners. */
-  .dither-vignette { background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, rgb(10 10 10 / 0.55) 75%, #0a0a0a 100%); }
+  .dither-vignette { background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, color-mix(in srgb, var(--color-ink) 55%, transparent) 75%, var(--color-ink) 100%); }
 </style>
 
 <script>
@@ -24,13 +24,13 @@
     'void main(){vec2 w=vec2(v.x*R.x/R.y,v.y);float b=B(w,T);if(I>.5){gl_FragColor=vec4(b,b,0,1);return;}' +
     'vec2 V=(C(w,T,1.1,3)+.55*C(w+vec2(5.3,8.1),T*.7+40.,2.9,2))*.3,m=(v-M)*R;' +
     'gl_FragColor=vec4(mix(texture2D(P,v-(V*S+D*exp(-dot(m,m)/1156.)*1.3)/R).x,b,1.-pow(.97,S)),b,0,1);}';
-  const DSP = 'precision highp float;uniform sampler2D P;uniform vec2 R,Q;uniform float K;' +
+  const DSP = 'precision highp float;uniform sampler2D P;uniform vec2 R,Q;uniform vec3 C;uniform float K,A;' +
     'float b(vec2 a){a=floor(a);return fract(a.x/2.+a.y*a.y*.75);}' +
     'float s(vec2 u){return texture2D(P,u).x;}' +
     'void main(){vec2 g=floor(gl_FragCoord.xy/K),u=(g+.5)*K/Q,t=vec2(1./R.x,0),k=vec2(0,1./R.y);vec4 c=texture2D(P,u);' +
     'float e=smoothstep(.13,.4,c.y),l=length(vec2(s(u+t)-s(u-t),s(u+k)-s(u-k)))*4.+1e-4,' +
     'd=clamp(smoothstep(.5,.4,abs(fract(c.x*3.2)-.5)*2.)*mix(.16,1.,e)+smoothstep(2.05,.95,abs(fract(c.x*8.+.5)-.5)/l)*mix(.5,1.,e)+.05*smoothstep(.14,.5,c.y),0.,1.),' +
-    'a=step(.5,.55*pow(d,1.8)+(b(g*.25)*.25+b(g*.5))*.25+b(g)-.5)*.2;gl_FragColor=vec4(vec3(.86,.88,.92)*a,a);}';
+    'a=step(.5,.55*pow(d,1.8)+(b(g*.25)*.25+b(g*.5))*.25+b(g)-.5)*A;gl_FragColor=vec4(C*a,a);}';
 
   const cv = document.querySelector<HTMLCanvasElement>('canvas[data-dither]')!;
   const gl = cv.getContext('webgl2', { antialias: false, powerPreference: 'low-power' });
@@ -77,6 +77,9 @@
     let W = 0, tg: (readonly [WebGLTexture, WebGLFramebuffer])[] = [], seed = 1, frame = 0, dpr = 1, time = 0, last = 0;
     let tx = .5, ty = .5, mx = .5, my = .5, px = .5, py = .5;
     const run = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // [r, g, b, alpha] per theme: dark dots on paper need more weight than light dots on ink to read the same.
+    const dotColor = () => document.documentElement.dataset.theme === 'light' ? [.08, .09, .12, .2] : [.86, .88, .92, .2];
+    let dot = dotColor();
 
     const resize = () => {
       dpr = Math.min(1.5, devicePixelRatio);
@@ -119,12 +122,15 @@
       gl.uniform2f(du.R, W, H);
       gl.uniform2f(du.Q, cv.width, cv.height);
       gl.uniform1f(du.K, 2 * dpr);
+      gl.uniform3fv(du.C, dot.slice(0, 3));
+      gl.uniform1f(du.A, dot[3]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       if (run) requestAnimationFrame(tick); // rAF pauses itself in hidden tabs
     };
 
     addEventListener('pointermove', e => { tx = e.clientX / innerWidth; ty = 1 - e.clientY / innerHeight; }, { passive: true });
+    addEventListener('themechange', () => { dot = dotColor(); if (!run) tick(0); });
     addEventListener('resize', () => { resize(); if (!run) tick(0); });
     resize();
     requestAnimationFrame(tick);
