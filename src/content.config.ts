@@ -25,6 +25,7 @@ export const collections = {
         tech: z.array(z.string()),
         image: image(),
         imageAlt: z.string(),
+        invertInLight: z.boolean().optional(), // black/white logo plates read better inverted on the light theme
       }),
   }),
   writing: defineCollection({

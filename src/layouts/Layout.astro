@@ -62,6 +62,11 @@ const metadata = {
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&display=swap" rel="stylesheet" />
+    <script is:inline>
+      // Before first paint, so there's no flash. Saved choice wins, else the OS setting; no JS = dark.
+      try { var t = localStorage.getItem("theme"); } catch (e) {}
+      document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    </script>
     <Posthog />
   </head>
 
