@@ -1,7 +1,7 @@
 ---
 title: "Devang Saklani"
 subtitle: "Full-Stack AI Engineer"
-description: "I build AI agents, high-performance backend systems, and polished digital experiences for the web."
+description: "I build AI workflows, automated systems, high-performance servers, and the systems that tie them together."
 links:
   gmail: "mailto:devangsaklani@gmail.com"
   linkedin: "https://www.linkedin.com/in/devangsaklani/"
