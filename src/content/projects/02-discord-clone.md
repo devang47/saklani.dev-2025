@@ -7,4 +7,4 @@ imageLight: "./discord-clone-light.png"
 imageAlt: "Two chat bubbles, one showing that someone is typing"
 ---
 
-Real-time chat application with servers, channels, direct messaging, media sharing, and voice/video calling. Includes authentication, database-backed messaging, role-based structure, and live communication features. Built as a full-stack multi-user communication platform.
+Servers, channels, DMs, roles, media sharing, and live voice and video calls. Discord's core, built full-stack.
