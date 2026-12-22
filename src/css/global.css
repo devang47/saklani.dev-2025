@@ -62,10 +62,6 @@
   }
 }
 
-.game-board {
-  font-family: 'Open Sans', sans-serif;
-}
-
 html {
   font-family: sohne, "Helvetica Neue", inter, -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", sans-serif;
@@ -215,32 +211,6 @@ body {
   margin-top: calc(-1 * var(--h));
   bottom: 0;
   --direction: to top;
-}
-
-/* Card glow that follows the cursor: a soft fill, plus a brighter stretch of border. */
-.spotlight::before,
-.spotlight::after {
-  --glow: color-mix(in srgb, var(--color-paper) 8%, transparent);
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(320px circle at var(--x, 50%) var(--y, 50%), var(--glow), transparent);
-  opacity: 0;
-  transition: opacity 0.3s var(--ease-out-strong);
-}
-
-.spotlight::after {
-  --glow: color-mix(in srgb, var(--color-paper) 60%, transparent);
-  padding: 1px;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-
-@media (hover: hover) {
-  .group:hover > .spotlight::before,
-  .group:hover > .spotlight::after {
-    opacity: 1;
-  }
 }
 
 /* The theme toggle animates its own circle, so drop the default cross-fade. */

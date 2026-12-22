@@ -94,4 +94,12 @@ A title that starts with an image path shows the image (put files in `public/pre
 
 ## Easter egg
 
-The clock in the footer (and the 404 page) hides a playable tic-tac-toe game against a simple AI. 🎮
+The clock in the footer (and a link on the 404 page) opens a full-window shooter: the open-source
+DOOM engine (Chocolate Doom, compiled to WebAssembly) running [Freedoom](https://freedoom.github.io). 🎮
+
+- `src/pages/doom.astro` is the game page: loader, engine start-up, touch controls. `Game.astro` opens it.
+- `game/pack.mjs` cuts `game/freedoom1.wad.gz` into one file per level, so levels download as they're reached.
+  Astro runs it automatically; the output (`public/doom/levels/`) isn't committed.
+- To serve original DOOM, put a `doom1.wad` or `doom.wad` you're licensed to distribute in `game/` and build.
+  `*.wad` is gitignored: those files are copyrighted.
+- `public/doom/source/` holds the engine's patch, build script and licenses, as the GPL requires.

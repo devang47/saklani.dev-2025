@@ -22,3 +22,9 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# generated from game/freedoom1.wad.gz
+public/doom/levels/
+
+# original DOOM data is copyrighted
+*.wad

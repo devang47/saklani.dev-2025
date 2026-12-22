@@ -11,15 +11,9 @@
 <script>
   // Port of the nays.tech background. Shaders are hand-minified (bundlers don't touch strings).
   // Sim: phase field advected by curl noise + cursor drag, relaxing to a drifting fbm "base".
-  // Clicks send a ring outward (W: x, y, age) that shoves the phase and brightens the dots it passes.
   // Display: phase -> ribbons + veins + haze -> 8x8 bayer dither, 2px cells.
   const VS = 'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0,1);}';
-  const RIPPLES = 4; // most recent clicks kept alive at once
-  const RIPPLE_LIFE = 2; // seconds
-  // Strength of ring w at offset q (sim px) from its centre.
-  const RING = `uniform vec3 W[${RIPPLES}];` +
-    `float o(vec2 q,float w){float g=(length(q)-w*170.)/10.;return exp(-g*g)*pow(max(0.,1.-w/${RIPPLE_LIFE}.),1.5);}`;
-  const SIM = 'precision highp float;varying vec2 v;uniform sampler2D P;uniform vec2 R,M,D;uniform float T,S,I;' + RING +
+  const SIM = 'precision highp float;varying vec2 v;uniform sampler2D P;uniform vec2 R,M,D;uniform float T,S,I;' +
     'float h(vec2 p){p=fract(p*vec2(123.34,233.53));p=fract(p+dot(p,p+23.234));return fract(p.x*p.y);}' +
     'float n(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+1.),u.x),u.y);}' +
     'float f(vec2 p,int o){float v=0.,a=.5;for(int i=0;i<4;i++){if(i>=o)break;v+=a*n(p);p=p*2.+17.;a*=.5;}return v;}' +
@@ -28,17 +22,15 @@
     'float B(vec2 u,float t){float s=t*.008;for(float i=1.;i<6.;i++){u.x+=.09/i*cos(s+i*4.*u.y);u.y+=.09/i*cos(s+i*3.2*u.x);}' +
     'float r=t*.012;u*=2.4;return f(u+.9*vec2(f(u+vec2(r,5.2),3),f(u+vec2(9.3,1.7-r),3))-vec2(0,r),4);}' +
     'void main(){vec2 w=vec2(v.x*R.x/R.y,v.y);float b=B(w,T);if(I>.5){gl_FragColor=vec4(b,b,0,1);return;}' +
-    'vec2 V=(C(w,T,1.1,3)+.55*C(w+vec2(5.3,8.1),T*.7+40.,2.9,2))*.3,m=(v-M)*R,z=vec2(0);' +
-    `for(int i=0;i<${RIPPLES};i++){vec2 q=(v-W[i].xy)*R;z+=q/(length(q)+1.)*o(q,W[i].z);}` +
-    'gl_FragColor=vec4(mix(texture2D(P,v-(V*S+D*exp(-dot(m,m)/1156.)*1.3+z*S*25.)/R).x,b,1.-pow(.97,S)),b,0,1);}';
-  const DSP = 'precision highp float;uniform sampler2D P;uniform vec2 R,Q;uniform vec3 C;uniform float K,A;' + RING +
+    'vec2 V=(C(w,T,1.1,3)+.55*C(w+vec2(5.3,8.1),T*.7+40.,2.9,2))*.3,m=(v-M)*R;' +
+    'gl_FragColor=vec4(mix(texture2D(P,v-(V*S+D*exp(-dot(m,m)/1156.)*1.3)/R).x,b,1.-pow(.97,S)),b,0,1);}';
+  const DSP = 'precision highp float;uniform sampler2D P;uniform vec2 R,Q;uniform vec3 C;uniform float K,A;' +
     'float b(vec2 a){a=floor(a);return fract(a.x/2.+a.y*a.y*.75);}' +
     'float s(vec2 u){return texture2D(P,u).x;}' +
-    'void main(){vec2 g=floor(gl_FragCoord.xy/K),u=(g+.5)*K/Q,t=vec2(1./R.x,0),k=vec2(0,1./R.y);vec4 c=texture2D(P,u);float w=0.;' +
-    `for(int i=0;i<${RIPPLES};i++)w+=o((u-W[i].xy)*R,W[i].z);w=min(w,1.);` +
+    'void main(){vec2 g=floor(gl_FragCoord.xy/K),u=(g+.5)*K/Q,t=vec2(1./R.x,0),k=vec2(0,1./R.y);vec4 c=texture2D(P,u);' +
     'float e=smoothstep(.13,.4,c.y),l=length(vec2(s(u+t)-s(u-t),s(u+k)-s(u-k)))*4.+1e-4,' +
-    'd=clamp(smoothstep(.5,.4,abs(fract(c.x*3.2)-.5)*2.)*mix(.16,1.,e)+smoothstep(2.05,.95,abs(fract(c.x*8.+.5)-.5)/l)*mix(.5,1.,e)+.05*smoothstep(.14,.5,c.y)+w*.6,0.,1.),' +
-    'a=step(.5,.55*pow(d,1.8)+(b(g*.25)*.25+b(g*.5))*.25+b(g)-.5)*A*(1.+w);gl_FragColor=vec4(C*a,a);}';
+    'd=clamp(smoothstep(.5,.4,abs(fract(c.x*3.2)-.5)*2.)*mix(.16,1.,e)+smoothstep(2.05,.95,abs(fract(c.x*8.+.5)-.5)/l)*mix(.5,1.,e)+.05*smoothstep(.14,.5,c.y),0.,1.),' +
+    'a=step(.5,.55*pow(d,1.8)+(b(g*.25)*.25+b(g*.5))*.25+b(g)-.5)*A;gl_FragColor=vec4(C*a,a);}';
 
   const cv = document.querySelector<HTMLCanvasElement>('canvas[data-dither]')!;
   const gl = cv.getContext('webgl2', { antialias: false, powerPreference: 'low-power' });
@@ -84,8 +76,6 @@
 
     let W = 0, tg: (readonly [WebGLTexture, WebGLFramebuffer])[] = [], seed = 1, frame = 0, dpr = 1, time = 0, last = 0;
     let tx = .5, ty = .5, mx = .5, my = .5, px = .5, py = .5;
-    const waves = new Float32Array(RIPPLES * 3).fill(RIPPLE_LIFE); // x, y, age; starts expired
-    let nextWave = 0;
     const run = !matchMedia('(prefers-reduced-motion: reduce)').matches;
     // [r, g, b, alpha] per theme: dark dots on paper need more weight than light dots on ink to read the same.
     const dotColor = () => document.documentElement.dataset.theme === 'light' ? [.08, .09, .12, .2] : [.86, .88, .92, .2];
@@ -102,9 +92,10 @@
       }
     };
 
+    const game = document.getElementsByTagName('dialog');
     const tick = (now: number) => {
+      if (game[0]?.open) return void requestAnimationFrame(tick); // covered by the game, so leave it the GPU
       const step = run ? 6 * Math.min((now - last) / 1e3, .05) : 0;
-      for (let i = 2; i < waves.length; i += 3) waves[i] = Math.min(RIPPLE_LIFE, waves[i] + step / 6);
       last = now; time += step;
       mx += (tx - mx) * .18; my += (ty - my) * .18;
       let dx = (mx - px) * W, dy = (my - py) * H;
@@ -123,7 +114,6 @@
       gl.uniform1f(su.T, time);
       gl.uniform1f(su.S, step);
       gl.uniform1f(su.I, seed);
-      gl.uniform3fv(su['W[0]'], waves);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       seed = 0;
 
@@ -136,19 +126,12 @@
       gl.uniform1f(du.K, 2 * dpr);
       gl.uniform3fv(du.C, dot.slice(0, 3));
       gl.uniform1f(du.A, dot[3]);
-      gl.uniform3fv(du['W[0]'], waves);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       if (run) requestAnimationFrame(tick); // rAF pauses itself in hidden tabs
     };
 
     addEventListener('pointermove', e => { tx = e.clientX / innerWidth; ty = 1 - e.clientY / innerHeight; }, { passive: true });
-    // pointerup, not click: iOS skips click on plain page area, and scrolling cancels the pointer first.
-    if (run) addEventListener('pointerup', e => {
-      if ((e.target as Element).closest('a, button') || !getSelection()?.isCollapsed) return;
-      waves.set([e.clientX / innerWidth, 1 - e.clientY / innerHeight, 0], nextWave * 3);
-      nextWave = (nextWave + 1) % RIPPLES;
-    });
     addEventListener('themechange', () => { dot = dotColor(); if (!run) tick(0); });
     addEventListener('resize', () => { resize(); if (!run) tick(0); });
     resize();

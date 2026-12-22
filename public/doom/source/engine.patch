@@ -1,0 +1,876 @@
+diff --git a/opl/opl.c b/opl/opl.c
+index a1aa1d9..18db53f 100644
+--- a/opl/opl.c
++++ b/opl/opl.c
+@@ -282,60 +282,7 @@ void OPL_WriteRegister(int reg, int value)
+ 
+ opl_init_result_t OPL_Detect(void)
+ {
+-    int result1, result2;
+-    int i;
+-
+-    // Reset both timers:
+-    OPL_WriteRegister(OPL_REG_TIMER_CTRL, 0x60);
+-
+-    // Enable interrupts:
+-    OPL_WriteRegister(OPL_REG_TIMER_CTRL, 0x80);
+-
+-    // Read status
+-    result1 = OPL_ReadStatus();
+-
+-    // Set timer:
+-    OPL_WriteRegister(OPL_REG_TIMER1, 0xff);
+-
+-    // Start timer 1:
+-    OPL_WriteRegister(OPL_REG_TIMER_CTRL, 0x21);
+-
+-    // Wait for 80 microseconds
+-    // This is how Doom does it:
+-
+-    for (i=0; i<200; ++i)
+-    {
+-        OPL_ReadStatus();
+-    }
+-
+-    OPL_Delay(1 * OPL_MS);
+-
+-    // Read status
+-    result2 = OPL_ReadStatus();
+-
+-    // Reset both timers:
+-    OPL_WriteRegister(OPL_REG_TIMER_CTRL, 0x60);
+-
+-    // Enable interrupts:
+-    OPL_WriteRegister(OPL_REG_TIMER_CTRL, 0x80);
+-
+-    if ((result1 & 0xe0) == 0x00 && (result2 & 0xe0) == 0xc0)
+-    {
+-        result1 = OPL_ReadPort(OPL_REGISTER_PORT);
+-        result2 = OPL_ReadPort(OPL_REGISTER_PORT_OPL3);
+-        if (result1 == 0x00)
+-        {
+-            return OPL_INIT_OPL3;
+-        }
+-        else
+-        {
+-            return OPL_INIT_OPL2;
+-        }
+-    }
+-    else
+-    {
+-        return OPL_INIT_NONE;
+-    }
++    return OPL_INIT_OPL3; // The emulated chip is always there, and probing it needs a timer thread.
+ }
+ 
+ // Initialize registers on startup
+diff --git a/src/doom/am_map.c b/src/doom/am_map.c
+index 2ea9f62..a316903 100644
+--- a/src/doom/am_map.c
++++ b/src/doom/am_map.c
+@@ -1346,7 +1346,7 @@ void AM_drawMarks(void)
+ 	    fx = CXMTOF(markpoints[i].x);
+ 	    fy = CYMTOF(markpoints[i].y);
+ 	    if (fx >= f_x && fx <= f_w - w && fy >= f_y && fy <= f_h - h)
+-		V_DrawPatch(fx, fy, marknums[i]);
++		V_DrawPatch(fx - WIDEDELTA, fy, marknums[i]);
+ 	}
+     }
+ 
+diff --git a/src/doom/d_main.c b/src/doom/d_main.c
+index 9a462e2..b7a29e5 100644
+--- a/src/doom/d_main.c
++++ b/src/doom/d_main.c
+@@ -284,7 +284,7 @@ static void EnableLoadingDisk(void)
+             disk_lump_name = DEH_String("STDISK");
+         }
+ 
+-        V_EnableLoadingDisk(disk_lump_name, SCREENWIDTH - LOADING_DISK_W, SCREENHEIGHT - LOADING_DISK_H);
++        V_EnableLoadingDisk(disk_lump_name, ORIGWIDTH - LOADING_DISK_W, SCREENHEIGHT - LOADING_DISK_H);
+     }
+ }
+ 
+@@ -364,6 +364,30 @@ boolean D_GrabMouseCallback(void)
+     return (gamestate == GS_LEVEL) && !demoplayback && !advancedemo;
+ }
+ 
++// Called from the page: touch controls, and whether a level is being played.
++EMSCRIPTEN_KEEPALIVE void web_key(int key, int down)
++{
++    event_t ev = {down ? ev_keydown : ev_keyup, key, down && key < 128 ? key : 0, 0, 0};
++    D_PostEvent(&ev);
++}
++
++EMSCRIPTEN_KEEPALIVE void web_turn(int dx)
++{
++    event_t ev = {ev_mouse, 0, dx, 0, 0};
++    D_PostEvent(&ev);
++}
++
++// New level data was written to the WAD: forget anything read from those places before.
++EMSCRIPTEN_KEEPALIVE void web_flush(void)
++{
++    Z_FreeTags(PU_PURGELEVEL, PU_CACHE);
++}
++
++EMSCRIPTEN_KEEPALIVE int web_playing(void)
++{
++    return D_GrabMouseCallback();
++}
++
+ //
+ //  D_RunFrame
+ //
+@@ -374,12 +398,16 @@ void D_RunFrame()
+     static int wipestart;
+     static boolean wipe;
+ 
++    static int lasttime = -1;
++
++    // The browser calls this once per display frame; the game runs at 35 Hz.
++    nowtime = I_GetTime();
++    if (nowtime == lasttime) return;
++    lasttime = nowtime;
++
+     if (wipe) {
+-        do {
+-            nowtime = I_GetTime();
+-            tics = nowtime - wipestart;
+-            I_Sleep(1);
+-        } while (tics <= 0);
++        tics = nowtime - wipestart;
++        if (tics <= 0) return;
+ 
+         wipestart = nowtime;
+         wipe = !wipe_ScreenWipe(wipe_Melt, 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
+diff --git a/src/doom/f_finale.c b/src/doom/f_finale.c
+index fc45de3..7e5d1a2 100644
+--- a/src/doom/f_finale.c
++++ b/src/doom/f_finale.c
+@@ -285,7 +285,7 @@ void F_TextWrite (void)
+ 	}
+ 		
+ 	w = SHORT (hu_font[c]->width);
+-	if (cx+w > SCREENWIDTH)
++	if (cx+w > ORIGWIDTH)
+ 	    break;
+ 	V_DrawPatch(cx, cy, hu_font[c]);
+ 	cx+=w;
+@@ -513,7 +513,7 @@ void F_CastPrint (const char *text)
+     }
+     
+     // draw it
+-    cx = SCREENWIDTH/2-width/2;
++    cx = ORIGWIDTH/2-width/2;
+     ch = text;
+     while (ch)
+     {
+@@ -560,9 +560,9 @@ void F_CastDrawer (void)
+ 			
+     patch = W_CacheLumpNum (lump+firstspritelump, PU_CACHE);
+     if (flip)
+-	V_DrawPatchFlipped(SCREENWIDTH/2, 170, patch);
++	V_DrawPatchFlipped(ORIGWIDTH/2, 170, patch);
+     else
+-	V_DrawPatch(SCREENWIDTH/2, 170, patch);
++	V_DrawPatch(ORIGWIDTH/2, 170, patch);
+ }
+ 
+ 
+@@ -582,7 +582,7 @@ F_DrawPatchCol
+     int		count;
+ 	
+     column = (column_t *)((byte *)patch + LONG(patch->columnofs[col]));
+-    desttop = I_VideoBuffer + x;
++    desttop = I_VideoBuffer + WIDEDELTA + x;
+ 
+     // step through the posts in a column
+     while (column->topdelta != 0xff )
+@@ -617,27 +617,28 @@ void F_BunnyScroll (void)
+     p1 = W_CacheLumpName (DEH_String("PFUB2"), PU_LEVEL);
+     p2 = W_CacheLumpName (DEH_String("PFUB1"), PU_LEVEL);
+ 
++    memset(I_VideoBuffer, 0, SCREENWIDTH * SCREENHEIGHT * sizeof(*I_VideoBuffer));
+     V_MarkRect (0, 0, SCREENWIDTH, SCREENHEIGHT);
+ 	
+-    scrolled = (SCREENWIDTH - ((signed int) finalecount-230)/2);
+-    if (scrolled > SCREENWIDTH)
+-	scrolled = SCREENWIDTH;
++    scrolled = (ORIGWIDTH - ((signed int) finalecount-230)/2);
++    if (scrolled > ORIGWIDTH)
++	scrolled = ORIGWIDTH;
+     if (scrolled < 0)
+ 	scrolled = 0;
+ 		
+-    for ( x=0 ; x<SCREENWIDTH ; x++)
++    for ( x=0 ; x<ORIGWIDTH ; x++)
+     {
+-	if (x+scrolled < SCREENWIDTH)
++	if (x+scrolled < ORIGWIDTH)
+ 	    F_DrawPatchCol (x, p1, x+scrolled);
+ 	else
+-	    F_DrawPatchCol (x, p2, x+scrolled - SCREENWIDTH);		
++	    F_DrawPatchCol (x, p2, x+scrolled - ORIGWIDTH);		
+     }
+ 	
+     if (finalecount < 1130)
+ 	return;
+     if (finalecount < 1180)
+     {
+-        V_DrawPatch((SCREENWIDTH - 13 * 8) / 2,
++        V_DrawPatch((ORIGWIDTH - 13 * 8) / 2,
+                     (SCREENHEIGHT - 8 * 8) / 2, 
+                     W_CacheLumpName(DEH_String("END0"), PU_CACHE));
+ 	laststage = 0;
+@@ -654,7 +655,7 @@ void F_BunnyScroll (void)
+     }
+ 	
+     DEH_snprintf(name, 10, "END%i", stage);
+-    V_DrawPatch((SCREENWIDTH - 13 * 8) / 2, 
++    V_DrawPatch((ORIGWIDTH - 13 * 8) / 2, 
+                 (SCREENHEIGHT - 8 * 8) / 2, 
+                 W_CacheLumpName (name,PU_CACHE));
+ }
+diff --git a/src/doom/g_game.c b/src/doom/g_game.c
+index f23586b..60b863f 100644
+--- a/src/doom/g_game.c
++++ b/src/doom/g_game.c
+@@ -15,7 +15,7 @@
+ // DESCRIPTION:  none
+ //
+ 
+-#include <emscripten/websocket.h>
++#include <emscripten.h>
+ #include <math.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -370,17 +370,6 @@ void G_BuildTiccmd(ticcmd_t *cmd, int maketic)
+         side += sidemove[speed];
+     }
+ 
+-    // fullscreen
+-    if (gamekeydown[key_fullscreen]) {
+-        EmscriptenFullscreenChangeEvent fsce;
+-        emscripten_get_fullscreen_status(&fsce);
+-        if (!fsce.isFullscreen) {
+-            printf("doom: 11, entering fullscreen");
+-            emscripten_request_fullscreen("#canvas", 1);
+-            emscripten_sleep(1000);
+-        }
+-    }
+-
+     // buttons
+     cmd->chatchar = HU_dequeueChatChar();
+ 
+@@ -736,6 +725,50 @@ boolean G_Responder(event_t *ev)
+ // G_Ticker
+ // Make ticcmd_ts for the players.
+ //
++extern int d_episode, d_map;
++extern char savename[256];
++static const char *defdemoname;
++
++// True while the page is still downloading the level that gameaction is about to enter.
++static boolean WaitingForLevel(void)
++{
++    int episode = gameepisode, map = gamemap;
++
++    switch (gameaction) {
++    case ga_loadlevel:
++        break;
++    case ga_newgame:
++        episode = d_episode;
++        map = d_map;
++        break;
++    case ga_worlddone:
++        map = wminfo.next + 1;
++        break;
++    case ga_loadgame: {
++        // The header is a name, a version and the skill, then these two.
++        FILE *f = fopen(savename, "rb");
++        if (f == NULL) return false;
++        fseek(f, SAVESTRINGSIZE + 16 + 1, SEEK_SET);
++        episode = fgetc(f);
++        map = fgetc(f);
++        fclose(f);
++        break;
++    }
++    case ga_playdemo: {
++        // Not worth a download: skip demos of levels that aren't here.
++        const byte *demo = W_CacheLumpName(defdemoname, PU_CACHE);
++        if (!EM_ASM_INT({ return Module.hasLevel($0, $1); }, demo[2], demo[3])) {
++            gameaction = ga_nothing;
++            D_AdvanceDemo();
++        }
++        return false;
++    }
++    default:
++        return false;
++    }
++    return EM_ASM_INT({ return Module.needLevel($0, $1); }, episode, map);
++}
++
+ void G_Ticker(void)
+ {
+     int i;
+@@ -748,6 +781,7 @@ void G_Ticker(void)
+ 
+     // do things to change the game state
+     while (gameaction != ga_nothing) {
++        if (WaitingForLevel()) return;
+         switch (gameaction) {
+         case ga_loadlevel:
+             G_DoLoadLevel();
+@@ -1309,6 +1343,7 @@ void G_DoCompleted(void)
+     }
+ 
+     gamestate = GS_INTERMISSION;
++    EM_ASM({ Module.needLevel($0, $1); }, gameepisode, wminfo.next + 1); // fetch during the score screen
+     viewactive = false;
+     automapactive = false;
+ 
+@@ -1482,6 +1517,7 @@ void G_DoSaveGame(void)
+ 
+     remove(savegame_file);
+     rename(temp_savegame_file, savegame_file);
++    EM_ASM(Module.persist());
+ 
+     gameaction = ga_nothing;
+     M_StringCopy(savedescription, "", sizeof(savedescription));
+diff --git a/src/doom/hu_lib.c b/src/doom/hu_lib.c
+index 6a42b04..4f2a60c 100644
+--- a/src/doom/hu_lib.c
++++ b/src/doom/hu_lib.c
+@@ -111,7 +111,7 @@ HUlib_drawTextLine
+ 	    && c <= '_')
+ 	{
+ 	    w = SHORT(l->f[c - l->sc]->width);
+-	    if (x+w > SCREENWIDTH)
++	    if (x+w > ORIGWIDTH)
+ 		break;
+ 	    V_DrawPatchDirect(x, l->y, l->f[c - l->sc]);
+ 	    x += w;
+@@ -119,14 +119,14 @@ HUlib_drawTextLine
+ 	else
+ 	{
+ 	    x += 4;
+-	    if (x >= SCREENWIDTH)
++	    if (x >= ORIGWIDTH)
+ 		break;
+ 	}
+     }
+ 
+     // draw the cursor if requested
+     if (drawcursor
+-	&& x + SHORT(l->f['_' - l->sc]->width) <= SCREENWIDTH)
++	&& x + SHORT(l->f['_' - l->sc]->width) <= ORIGWIDTH)
+     {
+ 	V_DrawPatchDirect(x, l->y, l->f['_' - l->sc]);
+     }
+diff --git a/src/doom/m_menu.c b/src/doom/m_menu.c
+index 0da4869..7f3cf1b 100644
+--- a/src/doom/m_menu.c
++++ b/src/doom/m_menu.c
+@@ -681,10 +681,7 @@ void M_SaveSelect(int choice)
+     {
+         savegamestrings[choice][0] = 0;
+ 
+-        if (joypadSave)
+-        {
+-            SetDefaultSaveName(choice);
+-        }
++        SetDefaultSaveName(choice);
+     }
+     saveCharIndex = strlen(savegamestrings[choice]);
+ }
+@@ -1330,7 +1327,7 @@ M_WriteText
+ 	}
+ 		
+ 	w = SHORT (hu_font[c]->width);
+-	if (cx+w > SCREENWIDTH)
++	if (cx+w > ORIGWIDTH)
+ 	    break;
+ 	V_DrawPatchDirect(cx, cy, hu_font[c]);
+ 	cx+=w;
+@@ -1978,7 +1975,7 @@ void M_Drawer (void)
+                 start += strlen(string);
+             }
+ 
+-	    x = SCREENWIDTH/2 - M_StringWidth(string) / 2;
++	    x = ORIGWIDTH/2 - M_StringWidth(string) / 2;
+ 	    M_WriteText(x, y, string);
+ 	    y += SHORT(hu_font[0]->height);
+ 	}
+diff --git a/src/doom/p_map.c b/src/doom/p_map.c
+index 2d98080..1a95b0c 100644
+--- a/src/doom/p_map.c
++++ b/src/doom/p_map.c
+@@ -1083,8 +1083,8 @@ P_AimLineAttack
+     shootz = t1->z + (t1->height>>1) + 8*FRACUNIT;
+ 
+     // can't shoot outside view angles
+-    topslope = (SCREENHEIGHT/2)*FRACUNIT/(SCREENWIDTH/2);	
+-    bottomslope = -(SCREENHEIGHT/2)*FRACUNIT/(SCREENWIDTH/2);
++    topslope = (SCREENHEIGHT/2)*FRACUNIT/(ORIGWIDTH/2);	
++    bottomslope = -(SCREENHEIGHT/2)*FRACUNIT/(ORIGWIDTH/2);
+     
+     attackrange = distance;
+     linetarget = NULL;
+diff --git a/src/doom/r_defs.h b/src/doom/r_defs.h
+index d87ca38..641227e 100644
+--- a/src/doom/r_defs.h
++++ b/src/doom/r_defs.h
+@@ -48,7 +48,7 @@
+ #define SIL_TOP			2
+ #define SIL_BOTH		3
+ 
+-#define MAXDRAWSEGS		256
++#define MAXDRAWSEGS		2048
+ 
+ 
+ 
+diff --git a/src/doom/r_draw.c b/src/doom/r_draw.c
+index 43c4b4b..b37ab35 100644
+--- a/src/doom/r_draw.c
++++ b/src/doom/r_draw.c
+@@ -877,34 +877,34 @@ void R_FillBackScreen (void)
+     patch = W_CacheLumpName(DEH_String("brdr_t"),PU_CACHE);
+ 
+     for (x=0 ; x<scaledviewwidth ; x+=8)
+-	V_DrawPatch(viewwindowx+x, viewwindowy-8, patch);
++	V_DrawPatch(viewwindowx-WIDEDELTA+x, viewwindowy-8, patch);
+     patch = W_CacheLumpName(DEH_String("brdr_b"),PU_CACHE);
+ 
+     for (x=0 ; x<scaledviewwidth ; x+=8)
+-	V_DrawPatch(viewwindowx+x, viewwindowy+viewheight, patch);
++	V_DrawPatch(viewwindowx-WIDEDELTA+x, viewwindowy+viewheight, patch);
+     patch = W_CacheLumpName(DEH_String("brdr_l"),PU_CACHE);
+ 
+     for (y=0 ; y<viewheight ; y+=8)
+-	V_DrawPatch(viewwindowx-8, viewwindowy+y, patch);
++	V_DrawPatch(viewwindowx-WIDEDELTA-8, viewwindowy+y, patch);
+     patch = W_CacheLumpName(DEH_String("brdr_r"),PU_CACHE);
+ 
+     for (y=0 ; y<viewheight ; y+=8)
+-	V_DrawPatch(viewwindowx+scaledviewwidth, viewwindowy+y, patch);
++	V_DrawPatch(viewwindowx-WIDEDELTA+scaledviewwidth, viewwindowy+y, patch);
+ 
+     // Draw beveled edge. 
+-    V_DrawPatch(viewwindowx-8,
++    V_DrawPatch(viewwindowx-WIDEDELTA-8,
+                 viewwindowy-8,
+                 W_CacheLumpName(DEH_String("brdr_tl"),PU_CACHE));
+     
+-    V_DrawPatch(viewwindowx+scaledviewwidth,
++    V_DrawPatch(viewwindowx-WIDEDELTA+scaledviewwidth,
+                 viewwindowy-8,
+                 W_CacheLumpName(DEH_String("brdr_tr"),PU_CACHE));
+     
+-    V_DrawPatch(viewwindowx-8,
++    V_DrawPatch(viewwindowx-WIDEDELTA-8,
+                 viewwindowy+viewheight,
+                 W_CacheLumpName(DEH_String("brdr_bl"),PU_CACHE));
+     
+-    V_DrawPatch(viewwindowx+scaledviewwidth,
++    V_DrawPatch(viewwindowx-WIDEDELTA+scaledviewwidth,
+                 viewwindowy+viewheight,
+                 W_CacheLumpName(DEH_String("brdr_br"),PU_CACHE));
+ 
+diff --git a/src/doom/r_main.c b/src/doom/r_main.c
+index 567ea4b..da26c8c 100644
+--- a/src/doom/r_main.c
++++ b/src/doom/r_main.c
+@@ -550,7 +550,7 @@ void R_InitTextureMapping (void)
+     //
+     // Calc focallength
+     //  so FIELDOFVIEW angles covers SCREENWIDTH.
+-    focallength = FixedDiv (centerxfrac,
++    focallength = FixedDiv (projection,
+ 			    finetangent[FINEANGLES/4+FIELDOFVIEW/2] );
+ 	
+     for (i=0 ; i<FINEANGLES/2 ; i++)
+@@ -622,7 +622,7 @@ void R_InitLightTables (void)
+ 	startmap = ((LIGHTLEVELS-1-i)*2)*NUMCOLORMAPS/LIGHTLEVELS;
+ 	for (j=0 ; j<MAXLIGHTZ ; j++)
+ 	{
+-	    scale = FixedDiv ((SCREENWIDTH/2*FRACUNIT), (j+1)<<LIGHTZSHIFT);
++	    scale = FixedDiv ((ORIGWIDTH/2*FRACUNIT), (j+1)<<LIGHTZSHIFT);
+ 	    scale >>= LIGHTSCALESHIFT;
+ 	    level = startmap - scale/DISTMAP;
+ 	    
+@@ -672,20 +672,22 @@ void R_ExecuteSetViewSize (void)
+     int		j;
+     int		level;
+     int		startmap; 	
++    int		origviewwidth; // the 4:3 part of the view, which sets the scale
+ 
+     setsizeneeded = false;
+ 
+     if (setblocks == 11)
+     {
+-	scaledviewwidth = SCREENWIDTH;
++	origviewwidth = ORIGWIDTH;
+ 	viewheight = SCREENHEIGHT;
+     }
+     else
+     {
+-	scaledviewwidth = setblocks*32;
++	origviewwidth = setblocks*32;
+ 	viewheight = (setblocks*168/10)&~7;
+     }
+     
++    scaledviewwidth = (origviewwidth*SCREENWIDTH/ORIGWIDTH)&~7;
+     detailshift = setdetail;
+     viewwidth = scaledviewwidth>>detailshift;
+ 	
+@@ -693,7 +695,7 @@ void R_ExecuteSetViewSize (void)
+     centerx = viewwidth/2;
+     centerxfrac = centerx<<FRACBITS;
+     centeryfrac = centery<<FRACBITS;
+-    projection = centerxfrac;
++    projection = (origviewwidth>>detailshift)/2*FRACUNIT;
+ 
+     if (!detailshift)
+     {
+@@ -715,8 +717,8 @@ void R_ExecuteSetViewSize (void)
+     R_InitTextureMapping ();
+     
+     // psprite scales
+-    pspritescale = FRACUNIT*viewwidth/SCREENWIDTH;
+-    pspriteiscale = FRACUNIT*SCREENWIDTH/viewwidth;
++    pspritescale = FRACUNIT*(origviewwidth>>detailshift)/ORIGWIDTH;
++    pspriteiscale = FRACUNIT*ORIGWIDTH/(origviewwidth>>detailshift);
+     
+     // thing clipping
+     for (i=0 ; i<viewwidth ; i++)
+@@ -727,7 +729,7 @@ void R_ExecuteSetViewSize (void)
+     {
+ 	dy = ((i-viewheight/2)<<FRACBITS)+FRACUNIT/2;
+ 	dy = abs(dy);
+-	yslope[i] = FixedDiv ( (viewwidth<<detailshift)/2*FRACUNIT, dy);
++	yslope[i] = FixedDiv ( origviewwidth/2*FRACUNIT, dy);
+     }
+ 	
+     for (i=0 ; i<viewwidth ; i++)
+@@ -743,7 +745,7 @@ void R_ExecuteSetViewSize (void)
+ 	startmap = ((LIGHTLEVELS-1-i)*2)*NUMCOLORMAPS/LIGHTLEVELS;
+ 	for (j=0 ; j<MAXLIGHTSCALE ; j++)
+ 	{
+-	    level = startmap - j*SCREENWIDTH/(viewwidth<<detailshift)/DISTMAP;
++	    level = startmap - j*ORIGWIDTH/origviewwidth/DISTMAP;
+ 	    
+ 	    if (level < 0)
+ 		level = 0;
+diff --git a/src/doom/r_plane.c b/src/doom/r_plane.c
+index 2a7f7bd..324e4a3 100644
+--- a/src/doom/r_plane.c
++++ b/src/doom/r_plane.c
+@@ -42,14 +42,14 @@ planefunction_t		ceilingfunc;
+ //
+ 
+ // Here comes the obnoxious "visplane".
+-#define MAXVISPLANES	128
++#define MAXVISPLANES	1024
+ visplane_t		visplanes[MAXVISPLANES];
+ visplane_t*		lastvisplane;
+ visplane_t*		floorplane;
+ visplane_t*		ceilingplane;
+ 
+ // ?
+-#define MAXOPENINGS	SCREENWIDTH*64
++#define MAXOPENINGS	(SCREENWIDTH*256)
+ short			openings[MAXOPENINGS];
+ short*			lastopening;
+ 
+@@ -197,8 +197,8 @@ void R_ClearPlanes (void)
+     angle = (viewangle-ANG90)>>ANGLETOFINESHIFT;
+ 	
+     // scale will be unit scale at SCREENWIDTH/2 distance
+-    basexscale = FixedDiv (finecosine[angle],centerxfrac);
+-    baseyscale = -FixedDiv (finesine[angle],centerxfrac);
++    basexscale = FixedDiv (finecosine[angle],projection);
++    baseyscale = -FixedDiv (finesine[angle],projection);
+ }
+ 
+ 
+diff --git a/src/doom/r_things.c b/src/doom/r_things.c
+index b9e879c..26690df 100644
+--- a/src/doom/r_things.c
++++ b/src/doom/r_things.c
+@@ -665,7 +665,7 @@ void R_DrawPSprite (pspdef_t* psp)
+     flip = (boolean)sprframe->flip[0];
+     
+     // calculate edges of the shape
+-    tx = psp->sx-(SCREENWIDTH/2)*FRACUNIT;
++    tx = psp->sx-(ORIGWIDTH/2)*FRACUNIT;
+ 	
+     tx -= spriteoffset[lump];	
+     x1 = (centerxfrac + FixedMul (tx,pspritescale) ) >>FRACBITS;
+diff --git a/src/doom/r_things.h b/src/doom/r_things.h
+index fc51c34..37c0cab 100644
+--- a/src/doom/r_things.h
++++ b/src/doom/r_things.h
+@@ -22,7 +22,7 @@
+ 
+ 
+ 
+-#define MAXVISSPRITES  	128
++#define MAXVISSPRITES  	1024
+ 
+ extern vissprite_t	vissprites[MAXVISSPRITES];
+ extern vissprite_t*	vissprite_p;
+diff --git a/src/doom/st_lib.c b/src/doom/st_lib.c
+index 3fa64dc..f76d603 100644
+--- a/src/doom/st_lib.c
++++ b/src/doom/st_lib.c
+@@ -118,7 +118,7 @@ STlib_drawNum
+     if (n->y - ST_Y < 0)
+ 	I_Error("drawNum: n->y - ST_Y < 0");
+ 
+-    V_CopyRect(x, n->y - ST_Y, st_backing_screen, w*numdigits, h, x, n->y);
++    V_CopyRect(x + WIDEDELTA, n->y - ST_Y, st_backing_screen, w*numdigits, h, x + WIDEDELTA, n->y);
+ 
+     // if non-number, do not draw it
+     if (num == 1994)
+@@ -228,7 +228,7 @@ STlib_updateMultIcon
+ 	    if (y - ST_Y < 0)
+ 		I_Error("updateMultIcon: y - ST_Y < 0");
+ 
+-	    V_CopyRect(x, y-ST_Y, st_backing_screen, w, h, x, y);
++	    V_CopyRect(x + WIDEDELTA, y-ST_Y, st_backing_screen, w, h, x + WIDEDELTA, y);
+ 	}
+ 	V_DrawPatch(mi->x, mi->y, mi->p[*mi->inum]);
+ 	mi->oldinum = *mi->inum;
+@@ -280,7 +280,7 @@ STlib_updateBinIcon
+ 	if (*bi->val)
+ 	    V_DrawPatch(bi->x, bi->y, bi->p);
+ 	else
+-	    V_CopyRect(x, y-ST_Y, st_backing_screen, w, h, x, y);
++	    V_CopyRect(x + WIDEDELTA, y-ST_Y, st_backing_screen, w, h, x + WIDEDELTA, y);
+ 
+ 	bi->oldval = *bi->val;
+     }
+diff --git a/src/doom/st_stuff.c b/src/doom/st_stuff.c
+index 95e24c1..6aa725d 100644
+--- a/src/doom/st_stuff.c
++++ b/src/doom/st_stuff.c
+@@ -422,6 +422,12 @@ void ST_refreshBackground(void)
+ 
+     if (st_statusbaron)
+     {
++        const byte *flat = W_CacheLumpName(DEH_String(gamemode == commercial ? "GRNROCK" : "FLOOR7_2"), PU_CACHE);
++        int i;
++
++        for (i = 0; i < ST_WIDTH * ST_HEIGHT; i++)
++            st_backing_screen[i] = flat[((i / ST_WIDTH) & 63) * 64 + (i % ST_WIDTH & 63)];
++
+         V_UseBuffer(st_backing_screen);
+ 
+ 	V_DrawPatch(ST_X, 0, sbar);
+diff --git a/src/doom/wi_stuff.c b/src/doom/wi_stuff.c
+index 965cc55..5744109 100644
+--- a/src/doom/wi_stuff.c
++++ b/src/doom/wi_stuff.c
+@@ -420,18 +420,18 @@ void WI_drawLF(void)
+     if (gamemode != commercial || wbs->last < NUMCMAPS)
+     {
+         // draw <LevelName> 
+-        V_DrawPatch((SCREENWIDTH - SHORT(lnames[wbs->last]->width))/2,
++        V_DrawPatch((ORIGWIDTH - SHORT(lnames[wbs->last]->width))/2,
+                     y, lnames[wbs->last]);
+ 
+         // draw "Finished!"
+         y += (5*SHORT(lnames[wbs->last]->height))/4;
+ 
+-        V_DrawPatch((SCREENWIDTH - SHORT(finished->width)) / 2, y, finished);
++        V_DrawPatch((ORIGWIDTH - SHORT(finished->width)) / 2, y, finished);
+     }
+     else if (wbs->last == NUMCMAPS)
+     {
+         // MAP33 - draw "Finished!" only
+-        V_DrawPatch((SCREENWIDTH - SHORT(finished->width)) / 2, y, finished);
++        V_DrawPatch((ORIGWIDTH - SHORT(finished->width)) / 2, y, finished);
+     }
+     else if (wbs->last > NUMCMAPS)
+     {
+@@ -440,7 +440,7 @@ void WI_drawLF(void)
+         // bits of memory at this point, but let's try to be accurate
+         // anyway.  This deliberately triggers a V_DrawPatch error.
+ 
+-        patch_t tmp = { SCREENWIDTH, SCREENHEIGHT, 1, 1, 
++        patch_t tmp = { ORIGWIDTH, SCREENHEIGHT, 1, 1, 
+                         { 0, 0, 0, 0, 0, 0, 0, 0 } };
+ 
+         V_DrawPatch(0, y, &tmp);
+@@ -455,14 +455,14 @@ void WI_drawEL(void)
+     int y = WI_TITLEY;
+ 
+     // draw "Entering"
+-    V_DrawPatch((SCREENWIDTH - SHORT(entering->width))/2,
++    V_DrawPatch((ORIGWIDTH - SHORT(entering->width))/2,
+ 		y,
+                 entering);
+ 
+     // draw level
+     y += (5*SHORT(lnames[wbs->next]->height))/4;
+ 
+-    V_DrawPatch((SCREENWIDTH - SHORT(lnames[wbs->next]->width))/2,
++    V_DrawPatch((ORIGWIDTH - SHORT(lnames[wbs->next]->width))/2,
+ 		y, 
+                 lnames[wbs->next]);
+ 
+@@ -490,7 +490,7 @@ WI_drawOnLnode
+ 	bottom = top + SHORT(c[i]->height);
+ 
+ 	if (left >= 0
+-	    && right < SCREENWIDTH
++	    && right < ORIGWIDTH
+ 	    && top >= 0
+ 	    && bottom < SCREENHEIGHT)
+ 	{
+@@ -1460,21 +1460,21 @@ void WI_drawStats(void)
+     WI_drawLF();
+ 
+     V_DrawPatch(SP_STATSX, SP_STATSY, kills);
+-    WI_drawPercent(SCREENWIDTH - SP_STATSX, SP_STATSY, cnt_kills[0]);
++    WI_drawPercent(ORIGWIDTH - SP_STATSX, SP_STATSY, cnt_kills[0]);
+ 
+     V_DrawPatch(SP_STATSX, SP_STATSY+lh, items);
+-    WI_drawPercent(SCREENWIDTH - SP_STATSX, SP_STATSY+lh, cnt_items[0]);
++    WI_drawPercent(ORIGWIDTH - SP_STATSX, SP_STATSY+lh, cnt_items[0]);
+ 
+     V_DrawPatch(SP_STATSX, SP_STATSY+2*lh, sp_secret);
+-    WI_drawPercent(SCREENWIDTH - SP_STATSX, SP_STATSY+2*lh, cnt_secret[0]);
++    WI_drawPercent(ORIGWIDTH - SP_STATSX, SP_STATSY+2*lh, cnt_secret[0]);
+ 
+     V_DrawPatch(SP_TIMEX, SP_TIMEY, timepatch);
+-    WI_drawTime(SCREENWIDTH/2 - SP_TIMEX, SP_TIMEY, cnt_time);
++    WI_drawTime(ORIGWIDTH/2 - SP_TIMEX, SP_TIMEY, cnt_time);
+ 
+     if (wbs->epsd < 3)
+     {
+-        V_DrawPatch(SCREENWIDTH/2 + SP_TIMEX, SP_TIMEY, par);
+-        WI_drawTime(SCREENWIDTH - SP_TIMEX, SP_TIMEY, cnt_par);
++        V_DrawPatch(ORIGWIDTH/2 + SP_TIMEX, SP_TIMEY, par);
++        WI_drawTime(ORIGWIDTH - SP_TIMEX, SP_TIMEY, cnt_par);
+     }
+ 
+ }
+diff --git a/src/doomtype.h b/src/doomtype.h
+index 9947a07..266dc2f 100644
+--- a/src/doomtype.h
++++ b/src/doomtype.h
+@@ -100,21 +100,8 @@
+ 
+ #include <inttypes.h>
+ 
+-#if defined(__cplusplus) || defined(__bool_true_false_are_defined)
+-
+-// Use builtin bool type with C++.
+-
+-typedef bool boolean;
+-
+-#else
+-
+-typedef enum 
+-{
+-    false, 
+-    true
+-} boolean;
+-
+-#endif
++#include <stdbool.h>
++typedef int boolean;
+ 
+ typedef uint8_t byte;
+ typedef uint8_t pixel_t;
+diff --git a/src/i_system.c b/src/i_system.c
+index 5546e04..8e51b76 100644
+--- a/src/i_system.c
++++ b/src/i_system.c
+@@ -255,7 +255,7 @@ void I_Error(const char *error, ...)
+ 
+     if (already_quitting) {
+         fprintf(stderr, "Warning: recursive call to I_Error detected.\n");
+-        exit(-1);
++        emscripten_force_exit(1);
+     }
+     else {
+         already_quitting = true;
+@@ -306,7 +306,7 @@ void I_Error(const char *error, ...)
+ 
+     SDL_Quit();
+ 
+-    exit(-1);
++    emscripten_force_exit(1);
+ }
+ 
+ //
+diff --git a/src/i_timer.c b/src/i_timer.c
+index ab9af25..4f8dfb0 100644
+--- a/src/i_timer.c
++++ b/src/i_timer.c
+@@ -64,7 +64,7 @@ int I_GetTimeMS(void)
+ void I_Sleep(int ms)
+ {
+     // SDL_Delay(ms);
+-    emscripten_sleep(ms);
++    // Nothing may block the page. The main loop only runs when a tic is due.
+ }
+ 
+ void I_WaitVBL(int count)
+diff --git a/src/i_video.h b/src/i_video.h
+index 0e0ee4e..17d2054 100644
+--- a/src/i_video.h
++++ b/src/i_video.h
+@@ -24,7 +24,9 @@
+ 
+ // Screen width and height.
+ 
+-#define SCREENWIDTH  320
++#define ORIGWIDTH    320 // what menus and full-screen art are laid out for
++#define SCREENWIDTH  424 // 16:9 once pixels are stretched to 200 -> 240
++#define WIDEDELTA    ((SCREENWIDTH - ORIGWIDTH) / 2)
+ #define SCREENHEIGHT 200
+ 
+ // Screen height used when aspect_ratio_correct=true.
+diff --git a/src/v_video.c b/src/v_video.c
+index e4fcbb0..f76b515 100644
+--- a/src/v_video.c
++++ b/src/v_video.c
+@@ -150,6 +150,7 @@ void V_DrawPatch(int x, int y, patch_t *patch)
+ 
+     y -= SHORT(patch->topoffset);
+     x -= SHORT(patch->leftoffset);
++    x += WIDEDELTA;
+ 
+     // haleyjd 08/28/10: Strife needs silent error checking here.
+     if(patchclip_callback)
+@@ -164,12 +165,16 @@ void V_DrawPatch(int x, int y, patch_t *patch)
+      || y < 0
+      || y + SHORT(patch->height) > SCREENHEIGHT)
+     {
+-        I_Error("Bad V_DrawPatch");
++        I_Error("Bad V_DrawPatch: %ix%i at %i,%i", SHORT(patch->width), SHORT(patch->height), x, y);
+     }
+ #endif
+ 
+     V_MarkRect(x, y, SHORT(patch->width), SHORT(patch->height));
+ 
++    // Full-screen art: black out the sides it doesn't cover.
++    if (SHORT(patch->width) == ORIGWIDTH && SHORT(patch->height) == SCREENHEIGHT)
++        memset(dest_screen, 0, SCREENWIDTH * SCREENHEIGHT * sizeof(*dest_screen));
++
+     col = 0;
+     desttop = dest_screen + y * SCREENWIDTH + x;
+ 
+@@ -213,7 +218,8 @@ void V_DrawPatchFlipped(int x, int y, patch_t *patch)
+     int w; 
+  
+     y -= SHORT(patch->topoffset); 
+-    x -= SHORT(patch->leftoffset); 
++    x -= SHORT(patch->leftoffset);
++    x += WIDEDELTA; 
+ 
+     // haleyjd 08/28/10: Strife needs silent error checking here.
+     if(patchclip_callback)

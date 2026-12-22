@@ -1,0 +1,983 @@
+---
+// The game itself: loader, engine and touch controls. Game.astro shows this page in an iframe,
+// so closing the game frees everything (WebGL, audio, 100 MB of memory) at once.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Devang Saklani</title>
+    <link rel="icon" href="/favicon/favicon.svg" />
+  </head>
+  <body>
+    <canvas id="canvas" tabindex="-1" aria-label="The game"></canvas>
+
+    <div id="touch" hidden>
+      <div id="stick"><i></i></div>
+      <div id="look"></div>
+      <button type="button" data-key="menu">Menu</button>
+      <button type="button" data-key="weapon">Weapon</button>
+      <button type="button" data-key="use">Use</button>
+      <button type="button" data-key="fire">Fire</button>
+    </div>
+
+    <main id="loader">
+      <canvas id="fire" aria-hidden="true"></canvas>
+      <div id="panel">
+        <h1 id="name"></h1>
+        <p id="status" role="status">Loading</p>
+        <progress id="bar" max="1" value="0" aria-label="Loading"></progress>
+        <button id="play" type="button" aria-label="Play" hidden></button>
+        <button id="retry" type="button" hidden>Try again</button>
+      </div>
+    </main>
+
+    <p id="toast" role="status" hidden></p>
+
+    <button id="help" class="round" type="button" aria-label="Controls" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 2.6-2.9 4M12 17.2v.01"></path></svg>
+    </button>
+
+    <dialog id="controls" aria-labelledby="controls-title">
+      <header>
+        <h2 id="controls-title">Controls</h2>
+        <form method="dialog">
+          <button class="round" aria-label="Close controls">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </form>
+      </header>
+      <fieldset>
+        <legend>Keyboard</legend>
+        <label><input type="radio" name="os" value="win" checked />Windows</label>
+        <label><input type="radio" name="os" value="mac" />macOS</label>
+      </fieldset>
+      <dl>
+        <div><dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd></div>
+        <div><dt>Turn</dt><dd><span class="win">Mouse</span><span class="mac">Mouse or trackpad</span>, or <kbd>←</kbd> <kbd>→</kbd></dd></div>
+        <div><dt>Fire</dt><dd>Click, or <kbd>Space</kbd></dd></div>
+        <div><dt>Open doors, press switches</dt><dd><kbd>E</kbd>, or <span class="win">right-click</span><span class="mac">two-finger click</span></dd></div>
+        <div><dt>Run</dt><dd>Hold <kbd class="win">Shift</kbd><kbd class="mac">⇧ Shift</kbd></dd></div>
+        <div><dt>Choose a weapon</dt><dd><kbd>1</kbd> to <kbd>7</kbd></dd></div>
+        <div><dt>Next weapon</dt><dd><kbd>Q</kbd>, or scroll</dd></div>
+        <div><dt>Map</dt><dd><kbd class="win">Tab</kbd><kbd class="mac">⇥ Tab</kbd></dd></div>
+        <div><dt>Pause and menu</dt><dd><kbd class="win">Esc</kbd><kbd class="mac">esc</kbd></dd></div>
+        <div><dt>Pick in a menu</dt><dd><kbd>↑</kbd> <kbd>↓</kbd> then <kbd class="win">Enter</kbd><kbd class="mac">↩ Return</kbd></dd></div>
+        <div><dt>Quick save</dt><dd><kbd class="mac">fn</kbd> <kbd>F6</kbd></dd></div>
+        <div><dt>Quick load</dt><dd><kbd class="mac">fn</kbd> <kbd>F9</kbd></dd></div>
+      </dl>
+      <p>On a phone, your left thumb moves and your right thumb aims. It plays best in landscape.</p>
+      <small>
+        <span id="game-credit"><a href="https://freedoom.github.io" target="_blank" rel="noopener">Freedoom</a></span> on the open-source
+        <a href="https://github.com/cloudflare/doom-wasm" target="_blank" rel="noopener">Chocolate Doom</a> engine.
+        <a href="/doom/source/README.txt" target="_blank">Source and licenses</a>
+      </small>
+    </dialog>
+
+    <div id="corner">
+      <button id="close" class="round" type="button" aria-label="Close the game">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+
+    <script>
+      type Engine = {
+        FS: any;
+        IDBFS: any;
+        callMain(args: string[]): void;
+        _web_key(key: number, down: number): void;
+        _web_turn(dx: number): void;
+        _web_playing(): number;
+        _web_flush(): void;
+        SDL2?: { audioContext?: AudioContext };
+      };
+
+      const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+      const canvas = $<HTMLCanvasElement>("canvas");
+      const loader = $("loader");
+      const status = $("status");
+      const bar = $<HTMLProgressElement>("bar");
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+      const close = () =>
+        parent === window ? location.assign("/") : parent.postMessage("doom:close", location.origin);
+      $("close").addEventListener("click", close);
+      $("retry").addEventListener("click", () => location.reload());
+
+      // Game.astro says when its woosh is over and this page can be seen.
+      const shown = new Promise<void>((done) => {
+        if (parent === window) done();
+        addEventListener("message", (e) => e.origin === location.origin && e.data === "doom:show" && done());
+      });
+
+      const controls = $<HTMLDialogElement>("controls");
+      if (/Mac|iPhone|iPad/.test(navigator.userAgent))
+        controls.querySelector<HTMLInputElement>("[value=mac]")!.checked = true;
+      $("help").addEventListener("click", () => controls.showModal());
+      controls.addEventListener("click", (e) => e.target === controls && controls.close()); // the backdrop
+      // The engine listens on window too. Keep it from acting on keys meant for the dialog.
+      addEventListener("keydown", (e) => controls.open && e.stopImmediatePropagation(), true);
+
+      const lumpsOf = (wad: Uint8Array) => {
+        const view = new DataView(wad.buffer, wad.byteOffset);
+        const count = view.getInt32(4, true);
+        const start = view.getInt32(8, true);
+        return Array.from({ length: count }, (_, i) => {
+          const at = start + i * 16;
+          const name = String.fromCharCode(...wad.subarray(at + 8, at + 16)).replace(/\0.*$/s, "");
+          return { name, at: view.getInt32(at, true) };
+        });
+      };
+
+      const toast = (text: string, ms = 0) => {
+        $("toast").textContent = text;
+        $("toast").hidden = !text;
+        if (ms) setTimeout(() => $("toast").textContent === text && toast(""), ms);
+      };
+
+      // A picture inside a WAD, as a canvas. Column by column: runs of [top, length, pad, pixels, pad], 255 ends.
+      const picture = (wad: Uint8Array, name: string) => {
+        const at = lumpsOf(wad).findLast((l) => l.name === name)?.at;
+        if (!at) return null;
+        const view = new DataView(wad.buffer, wad.byteOffset);
+        const width = view.getInt16(at, true);
+        const image = Object.assign(document.createElement("canvas"), { width, height: view.getInt16(at + 2, true) });
+        const ctx = image.getContext("2d")!;
+        const colors = lumpsOf(wad).find((l) => l.name === "PLAYPAL")!.at;
+        for (let x = 0; x < width; x++)
+          for (let p = at + view.getInt32(at + 8 + x * 4, true); wad[p] !== 255; p += wad[p + 1] + 4)
+            for (let i = 0; i < wad[p + 1]; i++) {
+              const c = colors + wad[p + 3 + i] * 3;
+              ctx.fillStyle = `rgb(${wad[c]} ${wad[c + 1]} ${wad[c + 2]})`;
+              ctx.fillRect(x, wad[p] + i, 1, 1);
+            }
+        return image;
+      };
+
+      // ---- Loader: the name catches fire and the floor burns higher as bytes arrive.
+      let progress = 0;
+      const startFire = () => {
+        const cv = $<HTMLCanvasElement>("fire");
+        const ctx = cv.getContext("2d")!;
+        const NAME = "FREEDOOM";
+        const HOT = 63;
+        const LETTER = 5; // steps between two letters igniting
+        // Black, violet, magenta, orange, pale gold.
+        const stops = [[5, 3, 10], [52, 12, 84], [186, 24, 92], [255, 118, 38], [255, 236, 184]];
+        const palette = Array.from({ length: HOT + 1 }, (_, i) => {
+          const at = (i / HOT) * (stops.length - 1);
+          const k = Math.min(stops.length - 2, Math.floor(at));
+          return stops[k].map((c, j) => c + (stops[k + 1][j] - c) * (at - k));
+        });
+
+        let w = 0, h = 0, steps = 0, level = 0;
+        let lit = false; // the name waits for ignite()
+        let logo: HTMLCanvasElement | null = null;
+        let heat = new Uint8Array(0);
+        let letters: number[][] = []; // cells covered by each letter
+        let image: ImageData;
+
+        const resize = () => {
+          const cell = Math.max(3, Math.round(innerWidth / 320));
+          w = cv.width = Math.ceil(innerWidth / cell);
+          h = cv.height = Math.ceil(innerHeight / cell);
+          heat = new Uint8Array(w * h);
+          image = ctx.createImageData(w, h);
+
+          const cellsOf = (paint: () => void) => {
+            ctx.clearRect(0, 0, w, h);
+            paint();
+            const { data } = ctx.getImageData(0, 0, w, h);
+            return Array.from({ length: w * h }, (_, c) => c).filter((c) => data[c * 4 + 3] > 120);
+          };
+
+          if (logo) {
+            const fit = Math.min((innerWidth * 0.7) / logo.width, (innerHeight * 0.4) / logo.height);
+            const width = logo.width * fit, height = logo.height * fit;
+            const left = (innerWidth - width) / 2, top = innerHeight * 0.31 - height / 2;
+            Object.assign(logo.style, { width: `${width}px`, left: `${left}px`, top: `${top}px` });
+            const scale = w / innerWidth;
+            const image = logo;
+            letters = [cellsOf(() => ctx.drawImage(image, left * scale, top * scale, width * scale, height * scale))];
+            return;
+          }
+
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#fff";
+          const font = (px: number) => (ctx.font = `${px}px "New Rocker", Impact, sans-serif`);
+          font(100);
+          const size = Math.min(h * 0.3, (100 * w * 0.84) / ctx.measureText(NAME).width);
+          font(size);
+          const left = (w - ctx.measureText(NAME).width) / 2;
+          letters = [...NAME].map((letter, i) =>
+            cellsOf(() => ctx.fillText(letter, left + ctx.measureText(NAME.slice(0, i)).width, h * 0.36))
+          );
+        };
+
+        const step = () => {
+          if (lit) steps++;
+          level += (0.2 + 0.8 * progress - level) * 0.04; // swells from nothing
+          const floor = HOT * level;
+          for (let x = 0; x < w; x++) heat[(h - 1) * w + x] = floor * (0.7 + 0.3 * Math.random());
+          for (let i = 0; i < w * (h - 1); i++) {
+            const drift = Math.floor(Math.random() * 3) - 1;
+            heat[i] = Math.max(0, heat[Math.min(w * h - 1, i + w + drift)] - Math.floor(Math.random() * 4));
+          }
+          letters.forEach((cells, n) => {
+            const age = steps - n * LETTER;
+            if (!lit || age < 0) return;
+            const glow = Math.min(50, age) + Math.random() * 8;
+            for (const c of cells) heat[c] = glow;
+          });
+        };
+
+        const draw = () => {
+          for (let i = 0; i < heat.length; i++) {
+            const [r, g, b] = palette[heat[i]];
+            image.data.set([r, g, b, 255], i * 4);
+          }
+          ctx.putImageData(image, 0, 0);
+        };
+
+        let raf = 0, last = 0;
+        const loop = (now: number) => {
+          raf = requestAnimationFrame(loop);
+          if (now - last < 33) return; // 30 steps a second on any display
+          last = now;
+          step();
+          draw();
+        };
+        const start = () => {
+          resize();
+          if (!still) return;
+          for (let i = 0; i < 90; i++) step();
+          draw();
+        };
+        start();
+        addEventListener("resize", start);
+        if (!still) raf = requestAnimationFrame(loop);
+        return {
+          ignite(image: HTMLCanvasElement | null) {
+            logo = image;
+            if (image) {
+              image.id = "logo";
+              image.ariaHidden = "true";
+              cv.after(image);
+            }
+            lit = true;
+            start();
+          },
+          stop() {
+            cancelAnimationFrame(raf);
+            removeEventListener("resize", start);
+          },
+        };
+      };
+
+      const fail = (error: unknown) => {
+        console.error(error);
+        document.body.classList.remove("playing", "starting");
+        loader.hidden = false;
+        status.textContent = "The game didn't load. Check your connection and try again.";
+        bar.hidden = true;
+        $("play").hidden = true;
+        $("retry").hidden = false;
+      };
+
+      // ---- Loading
+      // Freedoom comes in pieces (see game/pack.mjs): core.bin to start, then one file per level.
+      type Pack = { size: number; pieces: [at: number, bytes: Uint8Array<ArrayBuffer>][] };
+      const sizes = new Map<string, [got: number, total: number]>();
+      const loadPack = async (name: string): Promise<Pack> => {
+        const res = await fetch(`/doom/levels/${name}.bin`); // gzip, named .bin so no server unpacks it for us
+        if (!res.ok || !res.body) throw new Error(`${name}: HTTP ${res.status}`);
+        const size: [number, number] = [0, Number(res.headers.get("content-length")) || 1e6];
+        sizes.set(name, size);
+        const counted = res.body.pipeThrough(
+          new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+            transform(chunk, out) {
+              size[0] += chunk.length;
+              const all = [...sizes.values()];
+              progress = bar.value = Math.min(1, all.reduce((n, s) => n + s[0], 0) / all.reduce((n, s) => n + s[1], 0));
+              out.enqueue(chunk);
+            },
+          })
+        );
+        const data = await new Response(counted.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+        const view = new DataView(data);
+        const count = view.getUint32(4, true);
+        let from = 8 + count * 8;
+        const pieces = Array.from({ length: count }, (_, i): Pack["pieces"][0] => {
+          const length = view.getUint32(12 + i * 8, true);
+          from += length;
+          return [view.getUint32(8 + i * 8, true), new Uint8Array(data, from - length, length)];
+        });
+        return { size: view.getUint32(0, true), pieces };
+      };
+
+      const have = new Set<string>();
+      let wad: Uint8Array; // the engine's copy, filled in as levels arrive
+      const loading = new Set<string>();
+      const levelName = (episode: number, map: number) => `E${episode}M${map}`;
+      const hasLevel = (episode: number, map: number) => have.has(levelName(episode, map));
+
+      // The engine asks before entering a level, and again on every tic until it's here.
+      const needLevel = (engine: Engine, episode: number, map: number) => {
+        const name = levelName(episode, map);
+        if (hasLevel(episode, map) || !/^E[1-4]M[1-9]$/.test(name)) return 0;
+        if (loading.has(name)) return 1;
+        loading.add(name);
+        toast(`Loading ${name}`);
+        loadPack(name)
+          .then(({ pieces }) => {
+            for (const [at, bytes] of pieces) wad.set(bytes, at);
+            engine._web_flush();
+            have.add(name);
+            loading.delete(name);
+            toast("");
+          })
+          .catch(() => {
+            toast(`${name} didn't load. Trying again.`);
+            setTimeout(() => loading.delete(name), 3000);
+          });
+        return 1;
+      };
+
+      const loadEngine = () =>
+        new Promise<Engine>((resolve, reject) => {
+          const Module = {
+            canvas,
+            noInitialRun: true,
+            locateFile: (file: string) => `/doom/${file}`,
+            print: () => {},
+            printErr: (text: string) => console.warn(text),
+            hasLevel: (episode: number, map: number) => Number(hasLevel(episode, map)),
+            needLevel: (episode: number, map: number) => needLevel(Module as unknown as Engine, episode, map),
+            onRuntimeInitialized: () => resolve(Module as unknown as Engine),
+            onAbort: reject,
+            onExit: (code: number) => {
+              if (code) fail(`Engine exited with ${code}`);
+              else (Module as any).persist(close); // "Quit game" in the menu
+            },
+            // The engine calls this after each save. Private windows may have no storage; play on.
+            persist: (done = () => {}) => (Module as any).FS.syncfs(false, done),
+          };
+          (window as any).Module = Module;
+          const script = document.createElement("script");
+          script.src = "/doom/engine.js";
+          script.onerror = () => reject(new Error("engine.js didn't load"));
+          document.head.append(script);
+        });
+
+      // Keys are keyboard scancodes. No Ctrl to fire: Ctrl+W would close the tab mid-run.
+      const CONFIG = `
+key_up 17
+key_down 31
+key_strafeleft 30
+key_straferight 32
+key_left 75
+key_right 77
+key_fire 57
+key_use 18
+key_speed 42
+key_strafe 0
+key_nextweapon 16
+mouseb_fire 0
+mouseb_use 1
+mouseb_strafe -1
+mouseb_forward -1
+mouseb_prevweapon 4
+mouseb_nextweapon 3
+novert 1
+dclick_use 0
+grabmouse 1
+fullscreen 0
+startup_delay 0
+show_diskicon 0
+show_endoom 0
+vanilla_savegame_limit 0
+screenblocks 10
+sfx_volume 10
+music_volume 7
+snd_musicdevice 3
+snd_sfxdevice 3
+`;
+
+      const KEY = { up: 0xad, down: 0xaf, esc: 27, enter: 13 };
+
+      const play = (engine: Engine) => {
+        const tap = (key: number) => {
+          engine._web_key(key, 1);
+          setTimeout(() => engine._web_key(key, 0), 60); // longer than a game tic, or it's missed
+        };
+
+        // Browsers eat the Esc that frees the mouse, so open the menu for it. Also pauses on alt-tab.
+        document.addEventListener("pointerlockchange", () => {
+          const was = document.body.classList.contains("locked");
+          document.body.classList.toggle("locked", !!document.pointerLockElement);
+          if (document.pointerLockElement || !was) return; // a refused request also lands here
+          setTimeout(() => engine._web_playing() && tap(KEY.esc), 50);
+        });
+        canvas.addEventListener("click", () => {
+          if (engine._web_playing() && !document.pointerLockElement && matchMedia("(pointer: fine)").matches)
+            Promise.resolve(canvas.requestPointerLock()).catch(() => {}); // refused for a second after Esc
+        });
+        document.addEventListener("visibilitychange", () => {
+          const audio = engine.SDL2?.audioContext;
+          document.hidden ? audio?.suspend() : audio?.resume();
+        });
+
+        // ---- Touch
+        const stick = $("stick");
+        const look = $("look");
+        const held = new Set<number>();
+        const hold = (key: number, on: boolean) => {
+          if (held.has(key) === on) return;
+          on ? held.add(key) : held.delete(key);
+          engine._web_key(key, Number(on));
+        };
+        const steer = (x: number, y: number) => {
+          hold(KEY.up, y < -0.35);
+          hold(KEY.down, y > 0.35);
+          hold(97, x < -0.35); // a
+          hold(100, x > 0.35); // d
+          stick.style.setProperty("--x", String(x));
+          stick.style.setProperty("--y", String(y));
+        };
+        const drag = (el: HTMLElement, move: (e: PointerEvent) => void, end = () => {}) => {
+          let id = -1;
+          el.addEventListener("pointerdown", (e) => {
+            if (id !== -1) return;
+            id = e.pointerId;
+            el.setPointerCapture(id);
+            move(e);
+          });
+          el.addEventListener("pointermove", (e) => e.pointerId === id && move(e));
+          for (const type of ["pointerup", "pointercancel"] as const)
+            el.addEventListener(type, (e) => {
+              if (e.pointerId !== id) return;
+              id = -1;
+              end();
+            });
+        };
+        drag(
+          stick,
+          (e) => {
+            const r = stick.getBoundingClientRect();
+            const x = ((e.clientX - r.left) / r.width) * 2 - 1;
+            const y = ((e.clientY - r.top) / r.height) * 2 - 1;
+            const far = Math.max(1, Math.hypot(x, y));
+            steer(x / far, y / far);
+          },
+          () => steer(0, 0)
+        );
+        let lastX: number | null = null;
+        drag(
+          look,
+          (e) => {
+            if (lastX !== null && engine._web_playing()) engine._web_turn(Math.round((e.clientX - lastX) * 7));
+            lastX = e.clientX;
+          },
+          () => (lastX = null)
+        );
+        document.querySelectorAll<HTMLElement>("[data-key]").forEach((button) => {
+          let key = 0;
+          button.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            const playing = engine._web_playing();
+            // In menus, Fire and Use pick the highlighted line.
+            key = { menu: KEY.esc, weapon: 113, use: playing ? 101 : KEY.enter, fire: playing ? 32 : KEY.enter }[
+              button.dataset.key as "menu" | "weapon" | "use" | "fire"
+            ];
+            engine._web_key(key, 1);
+          });
+          for (const type of ["pointerup", "pointercancel"] as const)
+            button.addEventListener(type, () => setTimeout(() => engine._web_key(key, 0), 60));
+        });
+        $("help").addEventListener("click", () => engine._web_playing() && tap(KEY.esc)); // pauses
+
+        $("touch").hidden = !matchMedia("(any-pointer: coarse)").matches;
+      };
+
+      const boot = async () => {
+        const engineReady = loadEngine();
+        const firstLevel = loadPack("E1M1");
+        engineReady.catch(() => {}); // both are awaited below; don't report them twice
+        firstLevel.catch(() => {});
+        const corePack = loadPack("core");
+        corePack.catch(() => {});
+
+        await shown;
+        document.body.classList.add("shown");
+        const fire = startFire();
+
+        const core = await corePack;
+        // What hasn't arrived reads as 255: "end of column" to the engine, so a gap draws nothing.
+        wad = new Uint8Array(core.size).fill(255);
+        for (const [at, bytes] of core.pieces) wad.set(bytes, at);
+
+        // Name and logo come from the game being played.
+        const lumps = new Set(lumpsOf(wad).map((l) => l.name));
+        const freedoom = lumps.has("FREEDOOM");
+        document.title = $("name").textContent = canvas.ariaLabel = freedoom ? "Freedoom" : "DOOM";
+        if (freedoom) await Promise.race([document.fonts.load('40px "New Rocker"'), wait(1000)]).catch(() => {});
+        else $("game-credit").textContent = "DOOM is a trademark of id Software. Running";
+        fire.ignite(freedoom ? null : picture(wad, "M_DOOM"));
+
+        const [engine, level] = await Promise.all([
+          engineReady,
+          firstLevel,
+          wait(still ? 0 : 1800), // let the logo settle even when everything is cached
+        ]);
+        for (const [at, bytes] of level.pieces) wad.set(bytes, at);
+        have.add("E1M1");
+        const { FS } = engine;
+        // The engine tells the games apart by file name.
+        const file = freedoom ? "freedoom1.wad" : lumps.has("E3M1") ? "doom.wad" : "doom1.wad";
+        FS.writeFile(`/${file}`, wad, { canOwn: true });
+        wad = FS.lookupPath(`/${file}`).node.contents;
+        const save = "/save";
+        FS.mkdir(save);
+        FS.mount(engine.IDBFS, {}, save);
+        await new Promise((done) => FS.syncfs(true, done));
+        // The engine splits its settings over two files, and skips the lines that belong in the other.
+        const config = `${save}/default.cfg`;
+        for (const path of [config, `${save}/extra.cfg`])
+          if (!FS.analyzePath(path).exists) FS.writeFile(path, CONFIG.trim() + "\n");
+
+        // "PLAY" in the game's own letters, with its menu skull.
+        const button = $("play");
+        for (const name of ["M_SKULL1", ..."PLAY"].map((c) => (c.length > 1 ? c : `STCFN0${c.charCodeAt(0)}`))) {
+          const image = picture(wad, name);
+          if (!image) continue;
+          image.style.width = `${image.width * (name === "M_SKULL1" ? 2.5 : 5)}px`;
+          button.append(image);
+        }
+        if (!button.childElementCount) button.textContent = "Play";
+        status.textContent = "Ready";
+        document.body.classList.add("ready");
+        button.hidden = false;
+        if (!controls.open) button.focus();
+        await new Promise((go) => button.addEventListener("click", go, { once: true }));
+
+        document.body.classList.add("starting");
+        await wait(still ? 0 : 700); // the engine's start-up blocks the page, so fade out first
+        fire.stop();
+        const scale = innerWidth * devicePixelRatio > 1000 ? 4 : 2;
+        // prettier-ignore
+        engine.callMain([
+          "-iwad", `/${file}`, "-config", config, "-extraconfig", `${save}/extra.cfg`, "-savedir", save,
+          "-window", "-geometry", `${424 * scale}x${240 * scale}`, "-nogui",
+          "-skill", "2", "-warp", "1", "1",
+        ]);
+        play(engine);
+        canvas.focus();
+        if (matchMedia("(pointer: fine)").matches)
+          Promise.resolve(canvas.requestPointerLock()).catch(() => {}); // refused: a click on the game does it
+        await wait(100); // the first frame
+        document.body.classList.add("playing");
+        loader.hidden = true;
+      };
+
+      addEventListener("contextmenu", (e) => e.preventDefault());
+      boot().catch(fail);
+    </script>
+
+    <style is:global>
+      @font-face {
+        font-family: "New Rocker"; /* SIL Open Font License, see /doom/source; only the letters of FREEDOOM */
+        src: url("/doom/title.woff2") format("woff2");
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #05030a;
+        color: #fcfeff;
+        font: 14px/1.5 system-ui, sans-serif;
+        overscroll-behavior: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+
+      /* The game is 16:9. Near that shape it fills the window; further off it keeps its proportions. */
+      #canvas {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: min(100vw, 177.78dvh) !important;
+        height: min(100dvh, 56.25vw) !important;
+        outline: none;
+        opacity: 0;
+        transition: opacity 0.9s ease-in-out;
+      }
+      @media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 22/10) {
+        #canvas {
+          width: 100vw !important;
+          height: 100dvh !important;
+        }
+      }
+      .playing #canvas {
+        opacity: 1;
+      }
+
+      #loader {
+        position: fixed;
+        inset: 0;
+        opacity: 0;
+        transition: opacity 0.7s ease-in-out, scale 0.7s ease-in;
+      }
+      .shown #loader {
+        opacity: 1;
+      }
+      .starting #loader {
+        opacity: 0;
+        scale: 1.15;
+        pointer-events: none;
+      }
+      #fire {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+      #logo {
+        position: absolute;
+        image-rendering: pixelated;
+        animation: arrive 1.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      @keyframes arrive {
+        from {
+          opacity: 0;
+          scale: 0.92;
+        }
+      }
+      #panel {
+        position: absolute;
+        inset: 58% 1.5rem auto;
+        display: grid;
+        justify-items: center;
+        gap: 0.9rem;
+        text-align: center;
+        text-shadow: 0 1px 6px #05030a, 0 0 2px #05030a;
+      }
+      #panel h1 {
+        /* Drawn in fire above; kept for screen readers. */
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      #panel p {
+        margin: 0;
+      }
+      #status,
+      #bar {
+        transition: opacity 0.5s ease-in-out;
+      }
+      .ready #status,
+      .ready #bar {
+        opacity: 0;
+      }
+      #play {
+        /* Takes the place of the bar. */
+        position: absolute;
+        top: -0.5rem;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        width: max-content;
+        padding: 0.9rem 1.6rem;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+        font-size: 2rem;
+        animation: arrive 0.7s 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+        transition: scale 0.2s ease-out;
+      }
+      #play canvas {
+        flex: none;
+        image-rendering: pixelated;
+      }
+      #play canvas:first-child {
+        margin-right: 15px;
+      }
+      @media (hover: hover) {
+        #play:hover {
+          scale: 1.08;
+        }
+      }
+      #play:active {
+        scale: 0.97;
+      }
+      :focus-visible {
+        outline: 2px solid #ffecb8;
+        outline-offset: 2px;
+      }
+      #bar {
+        appearance: none;
+        width: min(22rem, 70vw);
+        height: 6px;
+        border: 0;
+        border-radius: 3px;
+        overflow: hidden;
+        background: rgb(5 3 10 / 0.7);
+      }
+      #bar::-webkit-progress-bar {
+        background: rgb(5 3 10 / 0.7);
+      }
+      #bar::-webkit-progress-value {
+        background: linear-gradient(90deg, #ba185c, #ff7626, #ffecb8);
+        transition: width 0.4s ease-out;
+      }
+      #bar::-moz-progress-bar {
+        background: linear-gradient(90deg, #ba185c, #ff7626, #ffecb8);
+      }
+      #retry {
+        padding: 0.5rem 1.25rem;
+        border: 1px solid rgb(252 254 255 / 0.4);
+        border-radius: 6px;
+        background: #05030a;
+      }
+      #corner {
+        position: fixed;
+        top: max(0.75rem, env(safe-area-inset-top));
+        right: max(0.75rem, env(safe-area-inset-right));
+      }
+      .round {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: rgb(5 3 10 / 0.6);
+      }
+      #help {
+        position: fixed;
+        bottom: max(0.75rem, env(safe-area-inset-bottom));
+        left: max(0.75rem, env(safe-area-inset-left));
+        transition: opacity 0.5s ease-in-out;
+      }
+      .locked #help,
+      body:not(.shown) #help {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      #controls {
+        width: min(31rem, calc(100vw - 2rem));
+        max-height: calc(100dvh - 2rem);
+        padding: 1.25rem 1.5rem 1.5rem;
+        border: 1px solid rgb(252 254 255 / 0.15);
+        border-radius: 14px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: #100c17;
+        color: inherit;
+        opacity: 0;
+        translate: 0 12px;
+        touch-action: pan-y;
+        transition: opacity 0.25s ease-out, translate 0.25s ease-out, overlay 0.25s allow-discrete, display 0.25s allow-discrete;
+      }
+      #controls[open] {
+        opacity: 1;
+        translate: 0;
+      }
+      @starting-style {
+        #controls[open] {
+          opacity: 0;
+          translate: 0 12px;
+        }
+      }
+      #controls::backdrop {
+        background: rgb(5 3 10 / 0.65);
+      }
+      #controls header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-right: -0.75rem;
+      }
+      #controls h2 {
+        margin: 0;
+        font-size: 1.25rem;
+      }
+      #controls fieldset {
+        display: flex;
+        margin: 0.5rem 0 0.75rem;
+        padding: 3px;
+        border: 0;
+        border-radius: 9px;
+        background: rgb(252 254 255 / 0.08);
+      }
+      #controls legend,
+      #controls input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #controls label {
+        flex: 1;
+        padding: 0.45rem;
+        border-radius: 7px;
+        text-align: center;
+        cursor: pointer;
+      }
+      #controls label:has(:checked) {
+        background: rgb(252 254 255 / 0.16);
+        font-weight: 600;
+      }
+      #controls label:has(:focus-visible) {
+        outline: 2px solid #ffecb8;
+      }
+      #controls:has([value="mac"]:checked) .win,
+      #controls:has([value="win"]:checked) .mac {
+        display: none;
+      }
+      #controls dl {
+        margin: 0;
+      }
+      #controls dl div {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.4rem 0;
+        border-bottom: 1px solid rgb(252 254 255 / 0.08);
+      }
+      #controls dd {
+        margin: 0;
+        text-align: right;
+      }
+      kbd {
+        display: inline-block;
+        min-width: 1.75rem;
+        padding: 0.1rem 0.45rem;
+        border: 1px solid rgb(252 254 255 / 0.25);
+        border-radius: 5px;
+        background: rgb(252 254 255 / 0.06);
+        font: 600 12px/1.5 system-ui, sans-serif;
+        text-align: center;
+      }
+      #controls p {
+        margin: 1rem 0 0.75rem;
+      }
+      #controls small {
+        display: block;
+        color: rgb(252 254 255 / 0.7);
+      }
+      #controls a {
+        color: inherit;
+      }
+      .locked #corner {
+        display: none;
+      }
+      #toast {
+        position: fixed;
+        top: max(1rem, env(safe-area-inset-top));
+        left: 50%;
+        margin: 0;
+        padding: 0.4rem 1rem;
+        border-radius: 1.25rem;
+        background: rgb(5 3 10 / 0.8);
+        transform: translateX(-50%);
+      }
+
+      #stick,
+      #look,
+      #touch button {
+        position: fixed;
+        touch-action: none;
+      }
+      #look {
+        inset: 0 0 0 45%;
+      }
+      #stick {
+        left: max(1.25rem, env(safe-area-inset-left));
+        bottom: max(1.25rem, env(safe-area-inset-bottom));
+        width: 8.5rem;
+        height: 8.5rem;
+        border: 1px solid rgb(252 254 255 / 0.25);
+        border-radius: 50%;
+        background: rgb(5 3 10 / 0.25);
+      }
+      #stick i {
+        position: absolute;
+        inset: 30%;
+        border-radius: 50%;
+        background: rgb(252 254 255 / 0.35);
+        transform: translate(calc(var(--x, 0) * 100%), calc(var(--y, 0) * 100%));
+      }
+      #touch button {
+        right: max(1.25rem, env(safe-area-inset-right));
+        min-width: 4rem;
+        height: 4rem;
+        border: 1px solid rgb(252 254 255 / 0.3);
+        border-radius: 2rem;
+        background: rgb(5 3 10 / 0.45);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      #touch [data-key="fire"] {
+        bottom: max(1.25rem, env(safe-area-inset-bottom));
+        width: 6rem;
+        height: 6rem;
+        border-radius: 50%;
+        background: rgb(186 24 92 / 0.55);
+      }
+      #touch [data-key="use"] {
+        bottom: max(1.25rem, env(safe-area-inset-bottom));
+        margin-right: 7rem;
+      }
+      #touch [data-key="weapon"] {
+        bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 7rem);
+        padding: 0 1rem;
+      }
+      #touch [data-key="menu"] {
+        top: max(0.75rem, env(safe-area-inset-top));
+        right: auto;
+        left: max(0.75rem, env(safe-area-inset-left));
+        height: 44px;
+      }
+      @media (pointer: coarse) {
+        .playing #help {
+          display: none; /* the stick is there */
+        }
+      }
+      @media (max-aspect-ratio: 1/1) and (any-pointer: coarse) {
+        /* A phone upright: game on top, thumbs below. */
+        #canvas {
+          margin-top: max(4.5rem, env(safe-area-inset-top));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </body>
+</html>
