@@ -1,141 +1,260 @@
 ---
-import Square from "./Square.astro";
+import { LEVELS, SIZE } from "./Puzzle";
 ---
 
 <script>
-  import {
-    GAME_STATE,
-    SPACE_STATE,
-    calculateAITurn,
-    checkWinner,
-    gameState,
-    grid,
-    handlePlayerClick,
-    moveCount,
-    winSpaces,
-    fillGridSpace,
-    reset,
-  } from "./Ai";
   import confetti from "canvas-confetti";
+  import {
+    LEVELS, SIZE, createRun, isAlive, tick, zoneSquares,
+    type Outcome, type Run,
+  } from "./Puzzle";
 
-  const squares = document.querySelectorAll(".square-item");
-  squares.forEach((square) => {
-    const sqIndex = square.getAttribute("data-sqindex");
-    if (!sqIndex) return;
-    square.addEventListener("click", () => handleClick(sqIndex));
-  });
+  // Slower with reduced motion, so the board never flickers.
+  const TICK = matchMedia("(prefers-reduced-motion: reduce)").matches ? 500 : 120; // ms
+  const LOSSES_BEFORE_SOLUTION = 3;
 
-  const resetBtn = document.getElementById("reset-button");
-  resetBtn?.addEventListener("click", reset);
+  const $ = (id: string) => document.getElementById(id)!;
+  const board = $("life-board");
+  const squares = [...board.querySelectorAll("button")];
+  const levelText = $("life-level");
+  const message = $("life-message");
+  const counter = $("life-counter");
+  const mainButton = $("life-main") as HTMLButtonElement;
+  const clearButton = $("life-clear") as HTMLButtonElement;
+  const solutionButton = $("life-solution") as HTMLButtonElement;
 
-  const handleClick = (sqIndex: string) => {
-    handlePlayerClick(Number(sqIndex));
+  let levelIndex = 0;
+  let cells = new Set<number>(); // what the player drew, kept across runs
+  let run: Run | null = null;
+  let outcome: Outcome | null = null;
+  let losses = 0;
+  let timer = 0;
+
+  const isLast = () => levelIndex === LEVELS.length - 1;
+
+  const messageText = () => {
+    if (!run || !outcome) return LEVELS[levelIndex].hint;
+    const n = run.grid.generation;
+    return {
+      won: isLast()
+        ? "You solved every level!"
+        : `Solved in ${n} generation${n === 1 ? "" : "s"}!`,
+      died: "Everything died out. Try another shape.",
+      stuck: "Your pattern settled down. Try another shape.",
+      timeout: `Still going after ${n} generations. Try another shape.`,
+    }[outcome];
   };
 
-  const celebrate = () => {
-    const end = Date.now() + 1 * 1000;
-    const colors = ["#bb0000", "#ffffff", "#2AB7CA", "#EEB902"];
+  const render = () => {
+    const level = LEVELS[levelIndex];
+    const zone = zoneSquares(level);
 
-    (function frame() {
-      confetti({
-        particleCount: 4,
-        angle: 360,
-        spread: 110,
-        origin: { y: 0, x: -0.2 },
-        colors: colors,
-      });
+    squares.forEach((el, i) => {
+      const alive = run ? isAlive(run.grid, i) : cells.has(i);
+      const target = level.targets.includes(i);
+      const lit = !!run?.lit.has(i);
+      el.classList.toggle("zone", zone.includes(i));
+      el.classList.toggle("alive", alive);
+      el.classList.toggle("target", target);
+      el.classList.toggle("lit", lit);
+      el.disabled = !zone.includes(i);
+      el.setAttribute("aria-pressed", String(alive));
+      el.setAttribute(
+        "aria-label",
+        `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}` +
+          (target ? (lit ? ", target, lit" : ", target") : "")
+      );
+    });
+    // One tab stop for the board; arrow keys move inside it.
+    if (!squares.some((el) => el.tabIndex === 0 && !el.disabled)) focusable(zone[0]);
 
-      confetti({
-        particleCount: 4,
-        angle: 180,
-        spread: 110,
-        origin: { y: 0, x: 1.2 },
-        colors: colors,
-      });
+    levelText.textContent = `Level ${levelIndex + 1} of ${LEVELS.length}`;
+    // Only on change, so screen readers aren't told the same thing every tick.
+    if (message.textContent !== messageText()) message.textContent = messageText();
+    counter.textContent = run
+      ? `Generation ${run.grid.generation} · ${run.lit.size} of ${level.targets.length} lit`
+      : `${cells.size} of ${level.maxCells} cells drawn`;
 
-      confetti({
-        particleCount: 4,
-        angle: -90,
-        spread: 55,
-        origin: { y: -0.8 },
-        colors: colors,
-      });
-
-      if (Date.now() < end) {
-        requestAnimationFrame(frame);
-      }
-    })();
+    mainButton.textContent = !run
+      ? "Run"
+      : !outcome
+        ? "Stop"
+        : outcome !== "won"
+          ? "Try again"
+          : isLast()
+            ? "Play again"
+            : "Next level";
+    mainButton.disabled = !run && cells.size === 0;
+    clearButton.disabled = !!run || cells.size === 0;
+    solutionButton.hidden = losses < LOSSES_BEFORE_SOLUTION || outcome === "won";
   };
 
-  const finish = (result: { winner: string; winSpaces: number[] }) => {
-    gameState.set(result.winner);
-    winSpaces.set(result.winSpaces);
+  const focusable = (i: number) =>
+    squares.forEach((el, j) => (el.tabIndex = i === j ? 0 : -1));
 
-    const winClass =
-      result.winner === GAME_STATE.PLAYER_WON ? "x-winner" : "o-winner";
-    result.winSpaces.forEach((i) =>
-      document.getElementById(`square-${i}`)?.classList.add(winClass)
+  // Back to drawing, with the player's pattern still there.
+  const edit = () => {
+    clearInterval(timer);
+    run = null;
+    outcome = null;
+  };
+
+  const goToLevel = (n: number) => {
+    edit();
+    levelIndex = n;
+    cells = new Set();
+    losses = 0;
+  };
+
+  const celebrate = () =>
+    [0, 1].forEach((x) =>
+      confetti({
+        particleCount: 90,
+        angle: x ? 120 : 60,
+        spread: 70,
+        origin: { x, y: 0.8 },
+        colors: ["#bb0000", "#ffffff", "#2AB7CA", "#EEB902"],
+        disableForReducedMotion: true,
+      })
     );
 
-    if (result.winner === GAME_STATE.PLAYER_WON) {
-      window.posthog.capture(`$$Player_Won`);
-      celebrate();
-    } else if (result.winner === GAME_STATE.AI_WON) {
-      window.posthog.capture(`$$AI_Won`);
+  const advance = () => {
+    outcome = tick(run!);
+    if (outcome) {
+      clearInterval(timer);
+      if (outcome === "won") {
+        window.posthog.capture(`$$Player_Won`, { level: levelIndex + 1 });
+        if (isLast()) celebrate();
+      } else {
+        losses++;
+      }
     }
+    render();
   };
 
-  // Runs after every player move (state flips to AI_TURN).
-  gameState.subscribe((state) => {
-    if (state !== GAME_STATE.AI_TURN) return;
+  squares.forEach((el, i) =>
+    el.addEventListener("click", () => {
+      if (run) return;
+      if (!cells.delete(i) && cells.size < LEVELS[levelIndex].maxCells) cells.add(i);
+      focusable(i);
+      render();
+    })
+  );
 
-    const playerResult = checkWinner(grid.get(), moveCount.get());
-    if (playerResult) return finish(playerResult);
-
-    setTimeout(() => {
-      // Reset may have happened during the delay.
-      if (gameState.get() !== GAME_STATE.AI_TURN) return;
-
-      fillGridSpace(
-        calculateAITurn(grid.get(), moveCount.get()),
-        SPACE_STATE.AI
-      );
-      moveCount.set(moveCount.get() + 1);
-
-      const aiResult = checkWinner(grid.get(), moveCount.get());
-      if (aiResult) finish(aiResult);
-      else gameState.set(GAME_STATE.PLAYER_TURN);
-    }, 100);
+  board.addEventListener("keydown", (event) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -SIZE, ArrowDown: SIZE }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    const next = squares.indexOf(event.target as HTMLButtonElement) + move;
+    if (!squares[next] || squares[next].disabled) return;
+    focusable(next);
+    squares[next].focus();
   });
+
+  mainButton.addEventListener("click", () => {
+    if (!run) {
+      run = createRun(LEVELS[levelIndex], cells);
+      timer = window.setInterval(advance, TICK);
+    } else if (outcome === "won") {
+      goToLevel((levelIndex + 1) % LEVELS.length);
+    } else {
+      edit();
+    }
+    render();
+  });
+
+  clearButton.addEventListener("click", () => {
+    cells.clear();
+    render();
+    mainButton.focus();
+  });
+
+  solutionButton.addEventListener("click", () => {
+    edit();
+    cells = new Set(LEVELS[levelIndex].solution);
+    render();
+  });
+
+  render();
 </script>
 
-<section class="game-board pt-6 pb-10">
-  <div class="max-w-md mx-auto">
-    <div class="max-w-lg flex flex-col gap-5 mx-auto">
-      <div class="flex gap-5 mx-auto">
-        <Square squareIndex={0} />
-        <Square squareIndex={1} />
-        <Square squareIndex={2} />
-      </div>
-      <div class="flex gap-5 mx-auto">
-        <Square squareIndex={3} />
-        <Square squareIndex={4} />
-        <Square squareIndex={5} />
-      </div>
-      <div class="flex gap-5 mx-auto">
-        <Square squareIndex={6} />
-        <Square squareIndex={7} />
-        <Square squareIndex={8} />
-      </div>
-    </div>
+<section class="game-board px-6 pt-6 pb-10">
+  <p class="mx-auto max-w-sm text-pretty">
+    Draw cells in the shaded area, press Run, and light every blue target. A
+    live cell survives with two or three neighbors. An empty one comes alive
+    with exactly three.
+  </p>
 
-    <div class="text-center">
-      <button
-        id="reset-button"
-        class="bg-paper/5 border text-paper/85 tracking-wide border-paper/15 px-4 py-1 text-[13px] font-medium mt-10 rounded-sm shadow-lg"
-      >
-        Reset
-      </button>
-    </div>
+  <p id="life-level" class="mt-8 font-medium text-paper/85">
+    Level 1 of {LEVELS.length}
+  </p>
+  <p id="life-message" class="mx-auto mb-5 min-h-10 max-w-xs text-pretty" role="status">
+    {LEVELS[0].hint}
+  </p>
+
+  <div
+    id="life-board"
+    role="group"
+    aria-label="Puzzle board"
+    class="mx-auto grid max-w-[22rem] gap-0.5 rounded-lg border border-paper/10 bg-ink p-1.5"
+    style={`grid-template-columns: repeat(${SIZE}, minmax(0, 1fr))`}
+  >
+    {
+      Array.from({ length: SIZE * SIZE }, () => (
+        <button type="button" class="cell" tabindex="-1" disabled />
+      ))
+    }
+  </div>
+
+  <p id="life-counter" class="mt-4 tabular-nums">
+    0 of {LEVELS[0].maxCells} cells drawn
+  </p>
+
+  <div class="mt-5 flex flex-wrap justify-center gap-3">
+    <button id="life-main" type="button" class="control" disabled>Run</button>
+    <button id="life-clear" type="button" class="control" disabled>Clear</button>
+    <button id="life-solution" type="button" class="control" hidden>
+      Show a solution
+    </button>
   </div>
 </section>
+
+<style>
+  .cell {
+    --tint: 5%;
+    aspect-ratio: 1;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--color-paper) var(--tint), transparent);
+  }
+  .cell.zone {
+    --tint: 18%;
+  }
+  @media (hover: hover) {
+    .cell.zone:hover {
+      --tint: 32%;
+    }
+  }
+  .cell.target {
+    box-shadow: inset 0 0 0 2px #3b9aff;
+  }
+  .cell.alive,
+  .cell.alive:hover {
+    --tint: 92%;
+  }
+  .cell.lit {
+    background: #3b9aff;
+  }
+
+  .control {
+    padding: 0.25rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--color-paper) 15%, transparent);
+    border-radius: 0.25rem;
+    background: color-mix(in srgb, var(--color-paper) 5%, var(--color-ink));
+    color: color-mix(in srgb, var(--color-paper) 85%, transparent);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .control:disabled {
+    opacity: 0.45;
+  }
+</style>

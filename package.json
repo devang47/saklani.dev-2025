@@ -7,7 +7,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "test": "node src/sections/Game/Ai.check.ts"
+    "test": "node src/sections/Game/Puzzle.check.ts"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.6",
@@ -15,7 +15,6 @@
     "astro": "^7.4.13",
     "canvas-confetti": "^1.9.4",
     "motion": "^14.14.0",
-    "nanostores": "^1.5.5",
     "sharp": "^0.35.5",
     "tailwindcss": "^4.3.5"
   },
