@@ -100,16 +100,18 @@ function discordClone(t) {
   return s + dots.map(([x, y]) => c(x, y, 46, t.hi)).join('');
 }
 
-// BanaScript: a banana at the prompt.
+// BanaScript: source code, in braces, parsed into the tree the interpreter walks.
 function banascriptInterpreter(t) {
-  return field(t, 38, (x, y) => {
-    const chevron = 52 - Math.min(line(x, y, 250, 330, 500, 560), line(x, y, 500, 560, 250, 790));
-    if (chevron > 0) return [.95, t.red];
-    const fruit = Math.min(disc(x, y, 1010, 390, 545), -disc(x, y, 935, 20, 590)); // a crescent
-    const stem = 40 - line(x, y, 1490, 330, 1530, 170);
-    if (stem > 0) return [.9, t.red];
-    if (fruit > 0 && x > 620) return [depth(fruit, 90), t.hi];
-  });
+  const brace = [[455, 150], [350, 200], [335, 470], [215, 558], [335, 646], [350, 917], [455, 967]];
+  const root = [864, 250], mid = [[690, 545], [1038, 545]], leaves = [[590, 850], [775, 850], [953, 850], [1138, 850]];
+  const links = [[root, mid[0]], [root, mid[1]], [mid[0], leaves[0]], [mid[0], leaves[1]], [mid[1], leaves[2]], [mid[1], leaves[3]]];
+  const node = ([x, y], r, fill) => c(x, y, r + 18, t.bg) + c(x, y, r, fill);
+  return field(t, 40, (x, y) => {
+    const left = x > W / 2 ? W - x : x; // the right brace mirrors the left
+    const d = 62 - Math.min(...brace.slice(1).map((p, k) => line(left, y, ...brace[k], ...p)));
+    return d > 0 && [depth(d, 40), t.hi];
+  }) + links.map(([p, q]) => `<path d="M${p}L${q}" stroke="${t.red}" stroke-width="24"/>`).join('')
+    + node(root, 88, t.red) + mid.map(p => node(p, 68, t.red)).join('') + leaves.map(p => node(p, 56, t.hi)).join('');
 }
 
 // ChatRooms: two devices, one direct line between them.
@@ -140,18 +142,18 @@ function microgit(t) {
   return s;
 }
 
-// Socialzilla: a like with teeth.
+// Socialzilla: a profile with friends behind it, and a like.
 function socialzilla(t) {
-  const heart = [];
-  for (let a = 0; a < Math.PI * 2; a += .08) heart.push([864 + 31 * 16 * Math.sin(a) ** 3, 500 - 31 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]);
-  const L = 590, w = 548, n = 5, lip = (u, k) => [L + u * w, 590 + k * Math.sin(u * Math.PI)], mouth = [];
-  for (let k = 0; k <= n * 2; k++) mouth.push(lip(k / n / 2, k % 2 ? 105 : 0));
-  for (let u = 1; u > 0; u -= .04) mouth.push(lip(u, 165));
-  const eyes = [[[600, 330], [790, 420], [640, 455]], [[1128, 330], [938, 420], [1088, 455]]];
-  const pts = p => p.map(q => q.map(v => v.toFixed(1)).join()).join(' ');
-  return field(t, 38, (x, y) => { const d = poly(x, y, heart); return d > 0 && [depth(d, 170), t.hi]; })
-    + `<polygon points="${pts(mouth)}" fill="${t.red}" stroke="${t.bg}" stroke-width="14" stroke-linejoin="round"/>`
-    + eyes.map(e => `<polygon points="${pts(e)}" fill="${t.red}" stroke="${t.bg}" stroke-width="14" stroke-linejoin="round"/>`).join('');
+  const person = (x, y, cx, cy, r) => Math.max(disc(x, y, cx, cy, r), // head, then shoulders
+    (1 - Math.hypot((x - cx) / (r * 1.95), (y - cy - r * 3.55) / (r * 2.2))) * r * 1.95);
+  let heart = '';
+  for (let a = 0; a < Math.PI * 2; a += .08) heart += `${(1255 + 11.5 * 16 * Math.sin(a) ** 3).toFixed(1)},${(265 - 11.5 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))).toFixed(1)} `;
+  return field(t, 40, (x, y) => {
+    const me = person(x, y, 864, 400, 195), friend = Math.max(person(x, y, 370, 560, 130), person(x, y, 1358, 560, 130));
+    if (me > 0) return [depth(me, 130), t.hi];
+    if (me > -45) return;
+    if (friend > 0) return [depth(friend, 90), t.lo];
+  }) + `<polygon points="${heart}" fill="${t.red}" stroke="${t.bg}" stroke-width="44" stroke-linejoin="round" paint-order="stroke"/>`;
 }
 
 const covers = { nearpoint, passerby, 'call-assist': callAssist, 'discord-clone': discordClone, 'banascript-interpreter': banascriptInterpreter, chatrooms, microgit, socialzilla };
