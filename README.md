@@ -76,7 +76,8 @@ Everything lives in `src/content/`:
 | `writing/NN-name.md`    | one post per file: `title`, `year`, `link`, `image`, `imageAlt`                             |
 
 Entries are ordered by filename, so the `NN-` prefix sets the order. Images sit next to the
-Markdown and are referenced relatively (`image: ./call-assist.webp`); Astro optimizes them.
+Markdown and are referenced relatively (`image: ./call-assist.png`); Astro optimizes them.
+The project covers are drawn by `node scripts/covers.mjs`.
 Frontmatter is validated by the schemas in `src/content.config.ts`, so a typo fails the build.
 
 ### Hover previews

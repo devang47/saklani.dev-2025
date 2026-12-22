@@ -26,7 +26,6 @@ export const collections = {
         image: image(),
         imageAlt: z.string(),
         imageLight: image().optional(), // separate artwork for the light theme
-        invertInLight: z.boolean().optional(), // black/white logo plates read better inverted on the light theme
       }),
   }),
   writing: defineCollection({
