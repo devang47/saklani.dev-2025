@@ -77,7 +77,7 @@ Everything lives in `src/content/`:
 
 Entries are ordered by filename, so the `NN-` prefix sets the order. Images sit next to the
 Markdown and are referenced relatively (`image: ./call-assist.png`); Astro optimizes them.
-The project covers are drawn by `node scripts/covers.mjs`.
+The project covers are drawn by `src/covers.js`: `node scripts/covers.mjs` renders the stills, and the cards animate the same drawings on hover, or on touch screens as they scroll through the middle.
 Frontmatter is validated by the schemas in `src/content.config.ts`, so a typo fails the build.
 
 ### Hover previews

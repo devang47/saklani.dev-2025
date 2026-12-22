@@ -63,16 +63,99 @@ const data = entry.data;
         }
       </ul>
     </div>
-    {
-      [data.image, data.imageLight].map((src, light) => src && (
-        <Image
-          alt={data.imageAlt}
-          class:list={["rounded-sm border border-paper/10 grayscale transition duration-500 group-hover:grayscale-0 group-hover:border-paper/30 sm:order-1 sm:col-span-2 sm:translate-y-1", light ? "hidden light:block" : data.imageLight && "light:hidden"]}
-          src={src}
-          width={200}
-          densities={[1, 2]}
-        />
-      ))
-    }
+    <div
+      class="relative h-fit w-fit overflow-hidden rounded-sm border border-paper/10 grayscale transition duration-500 group-hover:border-paper/30 group-hover:grayscale-0 group-data-playing:border-paper/30 group-data-playing:grayscale-0 sm:order-1 sm:col-span-2 sm:translate-y-1"
+    >
+      {
+        [data.image, data.imageLight].map((src, light) => src && (
+          <Image
+            alt={data.imageAlt}
+            class:list={[light ? "hidden light:block" : data.imageLight && "light:hidden"]}
+            src={src}
+            width={200}
+            densities={[1, 2]}
+          />
+        ))
+      }
+      <canvas data-cover={entry.id.replace(/^\d+-/, "")} class="absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
+    </div>
   </div>
 </li>
+
+<script>
+  import { covers, themes, W, H } from "../covers.js";
+
+  const LOOP = 2500; // ms
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const touch = matchMedia("(hover: none)").matches;
+
+  // Plays over the still while the card is active, then runs on to the end of the loop, where the drawing is the still again.
+  const player = (canvas: HTMLCanvasElement) => {
+    const draw = covers[canvas.dataset.cover as keyof typeof covers];
+    const ctx = canvas.getContext("2d");
+    let active = false, running = false, p = 0, last = 0;
+
+    const frame = (now: number) => {
+      p += Math.min(now - last, 50) / LOOP * (active ? 1 : 2); // hurries home once left
+      last = now;
+      if (p >= 1) p = active ? p - 1 : 0;
+      ctx!.setTransform(1, 0, 0, 1, 0, 0);
+      ctx!.clearRect(0, 0, canvas.width, canvas.height);
+      if (!p && !active) return void (running = false);
+
+      const t = themes[document.documentElement.dataset.theme === "light" ? "light" : "dark"];
+      ctx!.scale(canvas.width / W, canvas.height / H);
+      ctx!.fillStyle = t.bg;
+      ctx!.fillRect(0, 0, W, H);
+      ctx!.lineJoin = "round";
+      draw({
+        t,
+        dot(x: number, y: number, r: number, colour: string) {
+          if (r <= 1.2) return;
+          ctx!.fillStyle = colour;
+          ctx!.beginPath();
+          ctx!.arc(x, y, r, 0, 7);
+          ctx!.fill();
+        },
+        path(d: string, { fill, stroke, width }: { fill?: string; stroke?: string; width?: number }) {
+          const shape = new Path2D(d);
+          if (fill) { ctx!.fillStyle = fill; ctx!.fill(shape); }
+          if (stroke) { ctx!.strokeStyle = stroke; ctx!.lineWidth = width!; ctx!.stroke(shape); }
+        },
+      }, p);
+      requestAnimationFrame(frame);
+    };
+
+    return (on: boolean) => {
+      active = on;
+      if (!on || running || !draw || !ctx || calm.matches) return;
+      const scale = Math.min(2, devicePixelRatio);
+      canvas.width = canvas.clientWidth * scale;
+      canvas.height = canvas.clientHeight * scale;
+      running = true;
+      last = performance.now();
+      requestAnimationFrame(frame);
+    };
+  };
+
+  // With no hover, a card is active while its cover crosses the middle of the screen, and takes its colour then too.
+  const plays = new Map<Element, (on: boolean) => void>();
+  const middle = new IntersectionObserver(
+    (seen) => seen.forEach(({ target, isIntersecting }) => {
+      target.closest(".group")!.toggleAttribute("data-playing", isIntersecting);
+      plays.get(target)!(isIntersecting);
+    }),
+    { rootMargin: "-35% 0px -35% 0px" },
+  );
+
+  document.querySelectorAll<HTMLCanvasElement>("canvas[data-cover]").forEach((canvas) => {
+    const play = player(canvas), card = canvas.closest(".group")!;
+    if (touch) {
+      plays.set(canvas, play);
+      middle.observe(canvas);
+    } else {
+      card.addEventListener("pointerenter", () => play(true));
+      card.addEventListener("pointerleave", () => play(false));
+    }
+  });
+</script>
