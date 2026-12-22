@@ -91,12 +91,6 @@ title:
 
 A title that starts with an image path shows the image (put files in `public/previews/`).
 
-## Color modes
-
-The sun/moon button steps through dark, dark with color, light, and light with color. The choice is saved as
-`theme` in localStorage and set on `<html>` as `data-theme` plus `data-color`. The wave colors
-(`--c1` to `--c3`) and the hover color (`--accent`) are in `src/css/global.css`.
-
 ## Easter egg
 
 The clock in the footer (and a link on the 404 page) opens a full-window shooter: the open-source
