@@ -1,13 +1,10 @@
-// Splits a WAD into core.bin (needed to start) and one file per level, so each level is only
+// Splits doom1.wad into core.bin (needed to start) and one file per level, so each level is only
 // downloaded when it's reached. The page rebuilds the WAD in memory, with every piece at its
 // original offset, so the engine never knows. astro.config.mjs runs this; the output isn't committed.
 //
-// Freedoom is the default. Put a doom1.wad or doom.wad you're licensed to distribute in this folder
-// and the site serves that instead, with its own name and logo.
-//
 // Pack format, gzipped: u32 WAD size, u32 count, count x (u32 offset, u32 length), then the bytes.
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gzipSync } from "node:zlib";
 
 const MAP_LUMPS = 11; // the marker, then THINGS to BLOCKMAP
 
@@ -125,16 +122,14 @@ export function split(wad) {
   return Object.fromEntries(Object.entries({ core, ...levels }).map(([name, ranges]) => [name, tidy(ranges)]));
 }
 
-const here = (file) => new URL(file, import.meta.url);
-export const readFreedoom = () => gunzipSync(readFileSync(here("./freedoom1.wad.gz")));
+export const source = new URL("./doom1.wad", import.meta.url);
 
 export function pack(out) {
-  const source = ["doom.wad", "doom1.wad", "freedoom1.wad.gz"].find((file) => existsSync(here(file)));
-  const stamp = `${source} ${statSync(here(source)).mtimeMs}`;
+  const stamp = `doom1.wad ${statSync(source).mtimeMs}`;
   const stampFile = new URL("source.txt", out);
   if (existsSync(stampFile) && readFileSync(stampFile, "utf8") === stamp) return; // already packed
 
-  const wad = source.endsWith(".gz") ? readFreedoom() : readFileSync(here(source));
+  const wad = readFileSync(source);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   for (const [name, ranges] of Object.entries(split(wad))) {

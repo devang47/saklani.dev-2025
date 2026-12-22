@@ -23,8 +23,9 @@ pnpm-debug.log*
 # jetbrains setting folder
 .idea/
 
-# generated from game/freedoom1.wad.gz
+# generated from game/doom1.wad
 public/doom/levels/
 
-# original DOOM data is copyrighted
+# only the shareware episode may be shared; the full game is not free
 *.wad
+!game/doom1.wad

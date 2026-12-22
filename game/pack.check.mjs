@@ -1,10 +1,11 @@
 // Every level must be playable from core.bin plus its own file. Run with `pnpm test`.
 import assert from "node:assert";
-import { readFreedoom, split } from "./pack.mjs";
+import { readFileSync } from "node:fs";
+import { source, split } from "./pack.mjs";
 
-const wad = readFreedoom();
+const wad = readFileSync(source);
 const { core, ...levels } = split(wad);
-assert.equal(Object.keys(levels).length, 36);
+assert.equal(Object.keys(levels).length, 9);
 
 const text = (at) => wad.toString("latin1", at, at + 8).replace(/\0.*$/s, "").toUpperCase();
 const dir = wad.readInt32LE(8);
@@ -29,4 +30,4 @@ for (const [name, ranges] of Object.entries(levels)) {
   for (const fixed of ["PLAYPAL", "COLORMAP", "TEXTURE1", "PNAMES", "STBAR", "PISGA0", "DSPISTOL", "D_INTER"])
     need(lumps.findLast((l) => l.name === fixed), "core");
 }
-console.log("36 levels ok");
+console.log("9 levels ok");
