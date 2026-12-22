@@ -5,33 +5,21 @@ import Clock from "./Clock.astro";
 const year = new Date().getFullYear();
 ---
 
-<script>
-  const showHiddenGame = () => {
-    const hiddenGame = document.getElementById("hidden-game");
-    if (!hiddenGame) return;
-    hiddenGame.classList.toggle("hidden");
-    window.posthog.capture(`$$open_hidden_game`);
-  };
-
-  const trigger = document.getElementById("hidden-section-trigger");
-  trigger?.addEventListener("click", showHiddenGame);
-</script>
-
 <footer class="border-y border-paper/10 text-[11px] tracking-[0.16em] text-paper/55">
   <div class="flex items-center justify-between max-w-(--breakpoint-xl) px-6 md:px-12 lg:px-24 mx-auto py-4">
     <div>Saklani.dev</div>
     <div class="flex items-center gap-4">
       <p>{year}</p>
-      <div id="hidden-section-trigger" class="print:hidden cursor-pointer">
+      <button
+        type="button"
+        class="print:hidden"
+        aria-label="Hidden game"
+        data-play-doom
+      >
         <Clock />
-      </div>
+      </button>
     </div>
   </div>
 </footer>
 
-<div
-  id="hidden-game"
-  class="hidden print:hidden py-10 text-center text-paper/55 text-sm"
->
-  <Game />
-</div>
+<Game />

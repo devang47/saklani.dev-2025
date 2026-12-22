@@ -1,141 +1,235 @@
 ---
-import Square from "./Square.astro";
+// Any element with data-play-doom opens the game (src/pages/doom.astro) over the whole window.
 ---
 
+<dialog id="doom" aria-label="Hidden game"></dialog>
+
 <script>
-  import {
-    GAME_STATE,
-    SPACE_STATE,
-    calculateAITurn,
-    checkWinner,
-    gameState,
-    grid,
-    handlePlayerClick,
-    moveCount,
-    winSpaces,
-    fillGridSpace,
-    reset,
-  } from "./Ai";
-  import confetti from "canvas-confetti";
+  const dialog = document.getElementById("doom") as HTMLDialogElement;
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const squares = document.querySelectorAll(".square-item");
-  squares.forEach((square) => {
-    const sqIndex = square.getAttribute("data-sqindex");
-    if (!sqIndex) return;
-    square.addEventListener("click", () => handleClick(sqIndex));
-  });
+  let busy = false;
+  let clock: HTMLElement; // or whatever else was clicked: the fire starts there
 
-  const resetBtn = document.getElementById("reset-button");
-  resetBtn?.addEventListener("click", reset);
-
-  const handleClick = (sqIndex: string) => {
-    handlePlayerClick(Number(sqIndex));
+  // A breath of filtered noise that sweeps up as the portal opens, and down as it closes.
+  const wooshSound = (opening: boolean) => {
+    const audio = new AudioContext();
+    const seconds = opening ? 1.6 : 1.3;
+    const buffer = audio.createBuffer(1, audio.sampleRate * seconds, audio.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    const noise = new AudioBufferSourceNode(audio, { buffer });
+    const band = new BiquadFilterNode(audio, { type: "bandpass", Q: 1.4 });
+    const volume = new GainNode(audio, { gain: 0.0001 });
+    band.frequency.setValueAtTime(opening ? 120 : 1800, 0);
+    band.frequency.exponentialRampToValueAtTime(opening ? 1800 : 120, seconds * 0.7);
+    volume.gain.exponentialRampToValueAtTime(0.25, seconds * 0.45);
+    volume.gain.exponentialRampToValueAtTime(0.0001, seconds);
+    noise.connect(band).connect(volume).connect(audio.destination);
+    noise.onended = () => audio.close();
+    noise.start();
   };
 
-  const celebrate = () => {
-    const end = Date.now() + 1 * 1000;
-    const colors = ["#bb0000", "#ffffff", "#2AB7CA", "#EEB902"];
+  // Fire spreads from the clock. Opening, it leaves darkness behind it; closing, it eats the darkness away.
+  // Same pixel size and colors as the loader's fire in doom.astro, so one runs into the other.
+  const SHADER = `
+    precision highp float;
+    uniform vec2 from;
+    uniform float reach, spread, time, closing;
 
-    (function frame() {
-      confetti({
-        particleCount: 4,
-        angle: 360,
-        spread: 110,
-        origin: { y: 0, x: -0.2 },
-        colors: colors,
-      });
-
-      confetti({
-        particleCount: 4,
-        angle: 180,
-        spread: 110,
-        origin: { y: 0, x: 1.2 },
-        colors: colors,
-      });
-
-      confetti({
-        particleCount: 4,
-        angle: -90,
-        spread: 55,
-        origin: { y: -0.8 },
-        colors: colors,
-      });
-
-      if (Date.now() < end) {
-        requestAnimationFrame(frame);
-      }
-    })();
-  };
-
-  const finish = (result: { winner: string; winSpaces: number[] }) => {
-    gameState.set(result.winner);
-    winSpaces.set(result.winSpaces);
-
-    const winClass =
-      result.winner === GAME_STATE.PLAYER_WON ? "x-winner" : "o-winner";
-    result.winSpaces.forEach((i) =>
-      document.getElementById(`square-${i}`)?.classList.add(winClass)
-    );
-
-    if (result.winner === GAME_STATE.PLAYER_WON) {
-      window.posthog.capture(`$$Player_Won`);
-      celebrate();
-    } else if (result.winner === GAME_STATE.AI_WON) {
-      window.posthog.capture(`$$AI_Won`);
+    float hash(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
     }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f *= f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+    vec3 fire(float h) {
+      vec3 c = mix(vec3(5, 3, 10), vec3(52, 12, 84), clamp(h * 4.0, 0.0, 1.0));
+      c = mix(c, vec3(186, 24, 92), clamp(h * 4.0 - 1.0, 0.0, 1.0));
+      c = mix(c, vec3(255, 118, 38), clamp(h * 4.0 - 2.0, 0.0, 1.0));
+      return mix(c, vec3(255, 236, 184), clamp(h * 4.0 - 3.0, 0.0, 1.0)) / 255.0;
+    }
+    void main() {
+      vec2 p = floor(gl_FragCoord.xy);
+      vec2 up = vec2(0, time);
+      // Wide shapes for the front, tall quick ones for the tongues.
+      float n = 0.55 * noise(p / 34.0 - up * 1.2) + 0.45 * noise(p / vec2(6, 15) - up * 5.0);
+      float burnt = mix(-0.12, 1.7, spread) - length(p - from) / reach + (n - 0.5) * 0.5;
+      float grain = hash(p + floor(time * 30.0));
+
+      float heat = burnt > 0.0 ? 1.0 - burnt / 0.45 + (grain - 0.5) * 0.12 : 0.0;
+      heat = clamp(heat, 0.0, 1.0);
+
+      // Embers rise off the front.
+      vec2 e = p - vec2(4.0 * sin(time * 3.0 + p.y / 20.0), time * 70.0);
+      float ember = step(0.988, hash(floor(e / 2.0))) * step(-0.12, burnt) * step(burnt, 0.6);
+      heat = max(heat, ember * (0.55 + 0.4 * grain));
+
+      float scorch = step(grain + 0.01, smoothstep(-0.14, 0.0, burnt)) * 0.75; // speckled, just ahead of the fire
+      float dark = closing > 0.5 ? step(burnt, 0.0) : max(step(0.0, burnt), scorch);
+      float alpha = max(dark, step(0.12, heat));
+      gl_FragColor = vec4(fire(heat) * alpha, alpha);
+    }`;
+
+  const canvas = document.createElement("canvas");
+  let gl: WebGLRenderingContext | null | undefined;
+  let program: WebGLProgram;
+  const setUp = () => {
+    gl = canvas.getContext("webgl");
+    if (!gl) return;
+    program = gl.createProgram()!;
+    for (const [type, source] of [
+      [gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }"],
+      [gl.FRAGMENT_SHADER, SHADER],
+    ] as const) {
+      const shader = gl.createShader(type)!;
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.bindAttribLocation(program, 0, "p");
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return void (gl = null);
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); // one big triangle
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   };
 
-  // Runs after every player move (state flips to AI_TURN).
-  gameState.subscribe((state) => {
-    if (state !== GAME_STATE.AI_TURN) return;
+  const burn = async (opening: boolean) => {
+    if (gl === undefined) setUp();
+    if (!gl || gl.isContextLost() || calm()) {
+      await dialog.animate({ opacity: opening ? [0, 1] : [1, 0] }, { duration: 250 }).finished;
+      return;
+    }
+    const g = gl;
+    const cell = Math.max(3, Math.round(innerWidth / 320));
+    const w = (canvas.width = Math.ceil(innerWidth / cell));
+    const h = (canvas.height = Math.ceil(innerHeight / cell));
+    const r = clock.getBoundingClientRect();
+    const x = (r.left + r.width / 2) / cell;
+    const y = h - (r.top + r.height / 2) / cell;
+    const at = (name: string) => g.getUniformLocation(program, name);
+    g.viewport(0, 0, w, h);
+    g.uniform2f(at("from"), x, y);
+    g.uniform1f(at("reach"), Math.hypot(Math.max(x, w - x), Math.max(y, h - y)));
+    g.uniform1f(at("closing"), opening ? 0 : 1);
+    wooshSound(opening);
 
-    const playerResult = checkWinner(grid.get(), moveCount.get());
-    if (playerResult) return finish(playerResult);
+    const ms = opening ? 1500 : 1200;
+    await new Promise<void>((done) => {
+      let start = 0;
+      const frame = (now: number) => {
+        start ||= now;
+        const k = Math.min(1, (now - start) / ms);
+        g.uniform1f(at("spread"), k * k * (2 - k)); // catches slowly, then races
+        g.uniform1f(at("time"), (now - start) / 1000);
+        g.drawArrays(g.TRIANGLES, 0, 3);
+        if (start === now) {
+          dialog.append(canvas);
+          dialog.classList.add("burning");
+        }
+        k < 1 ? requestAnimationFrame(frame) : done();
+      };
+      requestAnimationFrame(frame);
+    });
+  };
 
-    setTimeout(() => {
-      // Reset may have happened during the delay.
-      if (gameState.get() !== GAME_STATE.AI_TURN) return;
+  const open = async (from: HTMLElement) => {
+    if (busy || dialog.open) return;
+    busy = true;
+    clock = from;
+    window.posthog?.capture("$$open_hidden_game");
 
-      fillGridSpace(
-        calculateAITurn(grid.get(), moveCount.get()),
-        SPACE_STATE.AI
-      );
-      moveCount.set(moveCount.get() + 1);
+    dialog.classList.add("burning"); // see-through until the fire has passed
+    dialog.showModal();
+    if (calm()) dialog.classList.remove("burning");
+    await burn(true);
+    dialog.classList.remove("burning");
+    document.documentElement.classList.add("doom-open");
 
-      const aiResult = checkWinner(grid.get(), moveCount.get());
-      if (aiResult) finish(aiResult);
-      else gameState.set(GAME_STATE.PLAYER_TURN);
-    }, 100);
+    // Only now, so that loading can't make the fire stutter.
+    const frame = Object.assign(document.createElement("iframe"), {
+      src: "/doom/",
+      title: "Hidden game",
+      allow: "autoplay; fullscreen; gamepad",
+    });
+    frame.addEventListener("load", () => {
+      frame.classList.add("shown");
+      frame.contentWindow?.postMessage("doom:show", location.origin);
+      frame.focus();
+    });
+    dialog.replaceChildren(frame);
+    busy = false;
+  };
+
+  const close = async () => {
+    if (busy || !dialog.open) return;
+    busy = true;
+    const frame = dialog.querySelector("iframe");
+    frame?.classList.remove("shown");
+    await new Promise((faded) => setTimeout(faded, calm() ? 0 : 300));
+    frame?.remove(); // and the game with it
+    document.documentElement.classList.remove("doom-open");
+    await burn(false);
+    dialog.classList.remove("burning");
+    dialog.close();
+    dialog.replaceChildren();
+    busy = false;
+  };
+
+  document
+    .querySelectorAll<HTMLElement>("[data-play-doom]")
+    .forEach((el) => el.addEventListener("click", () => open(el)));
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault(); // Esc, or the back gesture on Android
+    close();
+  });
+  addEventListener("message", (e) => {
+    if (e.origin === location.origin && e.data === "doom:close") close();
   });
 </script>
 
-<section class="game-board pt-6 pb-10">
-  <div class="max-w-md mx-auto">
-    <div class="max-w-lg flex flex-col gap-5 mx-auto">
-      <div class="flex gap-5 mx-auto">
-        <Square squareIndex={0} />
-        <Square squareIndex={1} />
-        <Square squareIndex={2} />
-      </div>
-      <div class="flex gap-5 mx-auto">
-        <Square squareIndex={3} />
-        <Square squareIndex={4} />
-        <Square squareIndex={5} />
-      </div>
-      <div class="flex gap-5 mx-auto">
-        <Square squareIndex={6} />
-        <Square squareIndex={7} />
-        <Square squareIndex={8} />
-      </div>
-    </div>
-
-    <div class="text-center">
-      <button
-        id="reset-button"
-        class="bg-paper/5 border text-paper/85 tracking-wide border-paper/15 px-4 py-1 text-[13px] font-medium mt-10 rounded-sm shadow-lg"
-      >
-        Reset
-      </button>
-    </div>
-  </div>
-</section>
+<style is:global>
+  #doom {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    padding: 0;
+    overflow: hidden;
+    background: #05030a;
+  }
+  #doom iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    opacity: 0;
+    transition: opacity 0.3s ease-in-out;
+  }
+  #doom iframe.shown {
+    opacity: 1;
+  }
+  #doom canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+  #doom.burning {
+    background: none;
+  }
+  #doom::backdrop {
+    background: none;
+  }
+  .doom-open {
+    overflow: hidden;
+  }
+</style>

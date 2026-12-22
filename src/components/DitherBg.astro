@@ -23,7 +23,7 @@
     'float r=t*.012;u*=2.4;return f(u+.9*vec2(f(u+vec2(r,5.2),3),f(u+vec2(9.3,1.7-r),3))-vec2(0,r),4);}' +
     'void main(){vec2 w=vec2(v.x*R.x/R.y,v.y);float b=B(w,T);if(I>.5){gl_FragColor=vec4(b,b,0,1);return;}' +
     'vec2 V=(C(w,T,1.1,3)+.55*C(w+vec2(5.3,8.1),T*.7+40.,2.9,2))*.3,m=(v-M)*R;' +
-    'gl_FragColor=vec4(mix(texture2D(P,v-(V*S+D*exp(-dot(m,m)/1156.)*1.3)/R).x,b,1.-pow(.97,S)),b,0,1);}';
+    'gl_FragColor=vec4(mix(texture2D(P,v-(V*S+D*exp(-dot(m,m)/3000.)*1.6)/R).x,b,1.-pow(.97,S)),b,0,1);}';
   const DSP = 'precision highp float;uniform sampler2D P;uniform vec2 R,Q;uniform vec3 C;uniform float K,A;' +
     'float b(vec2 a){a=floor(a);return fract(a.x/2.+a.y*a.y*.75);}' +
     'float s(vec2 u){return texture2D(P,u).x;}' +
@@ -93,12 +93,13 @@
     };
 
     const tick = (now: number) => {
+      if (document.querySelector('#doom[open]')) return void requestAnimationFrame(tick); // covered by the game, so leave it the GPU
       const step = run ? 6 * Math.min((now - last) / 1e3, .05) : 0;
       last = now; time += step;
       mx += (tx - mx) * .18; my += (ty - my) * .18;
       let dx = (mx - px) * W, dy = (my - py) * H;
       const len = Math.hypot(dx, dy);
-      if (len > 6) { dx *= 6 / len; dy *= 6 / len; }
+      if (len > 10) { dx *= 10 / len; dy *= 10 / len; }
       px = mx; py = my;
       const [src, dst] = frame++ % 2 ? [tg[1], tg[0]] : tg;
 

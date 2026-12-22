@@ -61,8 +61,7 @@ src/
 ├── layouts/       Layout.astro — the shared HTML shell + <head> metadata
 ├── pages/         routes — index.astro (home) and 404.astro
 ├── sections/      page sections (Header, About, Experience, Projects, Writing, Footer, Game)
-├── content.config.ts  frontmatter schemas for the content collections
-└── utils.ts       small client-side helpers
+└── content.config.ts  frontmatter schemas for the content collections
 ```
 
 ## Content
@@ -94,4 +93,10 @@ A title that starts with an image path shows the image (put files in `public/pre
 
 ## Easter egg
 
-The clock in the footer (and the 404 page) hides a playable tic-tac-toe game against a simple AI. 🎮
+The clock in the footer (and a link on the 404 page) opens DOOM in a full window: the shareware episode
+on Chocolate Doom, compiled to WebAssembly.
+
+- `src/pages/doom.astro` is the game page: loader, engine start-up, touch controls. `Game.astro` opens it.
+- `game/pack.mjs` cuts `game/doom1.wad` into one file per level, so levels download as they're reached.
+  Astro runs it automatically; the output (`public/doom/levels/`) isn't committed.
+- `public/doom/source/` holds the engine's patch, build script and licenses, as the GPL requires.
