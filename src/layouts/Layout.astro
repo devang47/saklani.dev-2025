@@ -3,35 +3,10 @@ import Posthog from "../components/Posthog.astro";
 import DitherBg from "../components/DitherBg.astro";
 import "../css/global.css";
 
-const metadata = {
-  title: "Devang Saklani | Software Engineer",
-  description:
-    "Devang Saklani is a software engineer who builds AI workflows, automated systems, high-performance servers, and the systems that tie them together.",
-  openGraph: {
-    type: "website",
-    title: "Devang Saklani | Software Engineer",
-    description:
-      "Devang Saklani is a software engineer who builds AI workflows, automated systems, high-performance servers, and the systems that tie them together.",
-    url: "https://saklani.dev",
-    images: "https://saklani.dev/og.png",
-  },
-  icons: [
-    {
-      url: "/favicon/favicon.svg",
-    },
-  ],
-  twitter: {
-    card: "summary_large_image",
-    site: "@devangsaklani",
-    title: "Devang Saklani | Software Engineer",
-    description:
-      "Devang Saklani is a software engineer who builds AI workflows, automated systems, high-performance servers, and the systems that tie them together.",
-    images: {
-      url: "https://saklani.dev/og.png",
-      alt: "Devang Saklani | Software Engineer",
-    },
-  },
-};
+const title = "Devang Saklani | Software Engineer";
+const description =
+  "Devang Saklani is a software engineer who builds AI workflows, automated systems, high-performance servers, and the systems that tie them together.";
+const image = "https://saklani.dev/og.png";
 ---
 
 <!doctype html>
@@ -43,21 +18,21 @@ const metadata = {
 
     <link rel="sitemap" href="/sitemap-index.xml" />
 
-    <title>{metadata.title}</title>
-    <meta name="description" content={metadata.description} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
 
-    <meta property="og:type" content={metadata.openGraph.type} />
-    <meta property="og:title" content={metadata.openGraph.title} />
-    <meta property="og:description" content={metadata.openGraph.description} />
-    <meta property="og:url" content={metadata.openGraph.url} />
-    <meta property="og:image" content={metadata.openGraph.images} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content="https://saklani.dev" />
+    <meta property="og:image" content={image} />
 
-    <meta name="twitter:card" content={metadata.twitter.card} />
-    <meta name="twitter:site" content={metadata.twitter.site} />
-    <meta name="twitter:title" content={metadata.twitter.title} />
-    <meta name="twitter:description" content={metadata.twitter.description} />
-    <meta name="twitter:image" content={metadata.twitter.images.url} />
-    {metadata.icons.map((icon, index) => <link rel="icon" href={icon.url} />)}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@devangsaklani" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <link rel="icon" href="/favicon/favicon.svg" />
     <link rel="manifest" href="https://saklani.dev/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
