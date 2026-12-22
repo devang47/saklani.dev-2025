@@ -63,12 +63,16 @@ const data = entry.data;
         }
       </ul>
     </div>
-    <Image
-      alt={data.imageAlt}
-      class:list={["rounded-sm border border-paper/10 grayscale transition duration-500 group-hover:grayscale-0 group-hover:border-paper/30 sm:order-1 sm:col-span-2 sm:translate-y-1", data.invertInLight && "light:invert"]}
-      src={data.image}
-      width={200}
-      densities={[1, 2]}
-    />
+    {
+      [data.image, data.imageLight].map((src, light) => src && (
+        <Image
+          alt={data.imageAlt}
+          class:list={["rounded-sm border border-paper/10 grayscale transition duration-500 group-hover:grayscale-0 group-hover:border-paper/30 sm:order-1 sm:col-span-2 sm:translate-y-1", data.invertInLight && "light:invert", light ? "hidden light:block" : data.imageLight && "light:hidden"]}
+          src={src}
+          width={200}
+          densities={[1, 2]}
+        />
+      ))
+    }
   </div>
 </li>

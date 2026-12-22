@@ -72,7 +72,7 @@ Everything lives in `src/content/`:
 | :---------------------- | :------------------------------------------------------------------------------------------ |
 | `home.md`               | name, subtitle, description and social links (frontmatter); body is the About text          |
 | `experience/NN-name.md` | one job per file: `title`, `role`, `period`, `link`, `tech`; body is the description        |
-| `projects/NN-name.md`   | one project per file: `title`, `link`, `tech`, `image`, `imageAlt`; body is the description |
+| `projects/NN-name.md`   | one project per file: `title`, `link`, `tech`, `image`, `imageAlt`, optional `imageLight` (light theme); body is the description |
 | `writing/NN-name.md`    | one post per file: `title`, `year`, `link`, `image`, `imageAlt`                             |
 
 Entries are ordered by filename, so the `NN-` prefix sets the order. Images sit next to the
