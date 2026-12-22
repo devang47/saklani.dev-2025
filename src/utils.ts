@@ -6,7 +6,11 @@ function randChar(): string {
   return Math.random() > 0.5 ? char : char.toUpperCase();
 }
 
+let scrambling = false;
+
 export function scrambleAndReveal(element: HTMLElement): void {
+  // Mid-run the element holds scrambled text, which must not be taken as the original.
+  if (scrambling || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const isBot =
     /bot|crawler|spider|crawling/i.test(navigator.userAgent) ||
     navigator.webdriver ||
@@ -15,6 +19,7 @@ export function scrambleAndReveal(element: HTMLElement): void {
     (window as any).callPhantom;
   if (isBot) return;
 
+  scrambling = true;
   const originalText: string = element.innerHTML.trim();
   const originalChars: string[] = originalText.split("");
   const scrambledChars: string[] = originalChars.map(() => randChar());
@@ -51,6 +56,10 @@ export function scrambleAndReveal(element: HTMLElement): void {
           element.innerHTML = result;
           lastUpdateTime = currentTime;
         }
+      },
+      onComplete: () => {
+        element.innerHTML = originalText;
+        scrambling = false;
       },
     }
   );

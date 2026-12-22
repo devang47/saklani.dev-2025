@@ -88,5 +88,14 @@ const blogs = (await getCollection("writing")).sort(byId);
     };
 
     addObserver();
+
+    // Feeds the cursor position to the .spotlight glow behind each card.
+    document.querySelectorAll<HTMLElement>(".spotlight").forEach((glow) =>
+      glow.parentElement!.addEventListener("pointermove", (e) => {
+        const r = glow.getBoundingClientRect();
+        glow.style.setProperty("--x", `${e.clientX - r.left}px`);
+        glow.style.setProperty("--y", `${e.clientY - r.top}px`);
+      })
+    );
   </script>
 </Layout>

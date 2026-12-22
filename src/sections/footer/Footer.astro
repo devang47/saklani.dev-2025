@@ -9,7 +9,9 @@ const year = new Date().getFullYear();
   const showHiddenGame = () => {
     const hiddenGame = document.getElementById("hidden-game");
     if (!hiddenGame) return;
-    hiddenGame.classList.toggle("hidden");
+    const closed = hiddenGame.classList.toggle("hidden");
+    trigger?.setAttribute("aria-expanded", String(!closed));
+    if (!closed) hiddenGame.scrollIntoView();
     window.posthog.capture(`$$open_hidden_game`);
   };
 
@@ -22,9 +24,16 @@ const year = new Date().getFullYear();
     <div>Saklani.dev</div>
     <div class="flex items-center gap-4">
       <p>{year}</p>
-      <div id="hidden-section-trigger" class="print:hidden cursor-pointer">
+      <button
+        id="hidden-section-trigger"
+        type="button"
+        class="print:hidden"
+        aria-label="Hidden game"
+        aria-expanded="false"
+        aria-controls="hidden-game"
+      >
         <Clock />
-      </div>
+      </button>
     </div>
   </div>
 </footer>
