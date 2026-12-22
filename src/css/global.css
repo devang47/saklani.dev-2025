@@ -85,6 +85,11 @@ html[data-theme="light"] {
   color-scheme: light;
 }
 
+/* White halo so the dot background doesn't break up the letters. Stacked, as one layer is too faint. */
+html[data-theme="light"] body {
+  text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 4px #fff, 0 0 6px #fff, 0 0 6px #fff, 0 0 8px #fff;
+}
+
 body {
   letter-spacing: 0.03rem;
   color: color-mix(in srgb, var(--color-paper) 86%, transparent);
