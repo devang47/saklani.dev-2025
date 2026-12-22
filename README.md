@@ -72,11 +72,12 @@ Everything lives in `src/content/`:
 | :---------------------- | :------------------------------------------------------------------------------------------ |
 | `home.md`               | name, subtitle, description and social links (frontmatter); body is the About text          |
 | `experience/NN-name.md` | one job per file: `title`, `role`, `period`, `link`, `tech`; body is the description        |
-| `projects/NN-name.md`   | one project per file: `title`, `link`, `tech`, `image`, `imageAlt`; body is the description |
+| `projects/NN-name.md`   | one project per file: `title`, `link`, `tech`, `image`, `imageAlt`, optional `imageLight` (light theme); body is the description |
 | `writing/NN-name.md`    | one post per file: `title`, `year`, `link`, `image`, `imageAlt`                             |
 
 Entries are ordered by filename, so the `NN-` prefix sets the order. Images sit next to the
-Markdown and are referenced relatively (`image: ./call-assist.webp`); Astro optimizes them.
+Markdown and are referenced relatively (`image: ./call-assist.png`); Astro optimizes them.
+The project covers are drawn by `src/covers.js`: `node scripts/covers.mjs` renders the stills, and the cards animate the same drawings on hover, or on touch screens as they scroll through the middle.
 Frontmatter is validated by the schemas in `src/content.config.ts`, so a typo fails the build.
 
 ### Hover previews
