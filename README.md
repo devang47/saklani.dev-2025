@@ -61,8 +61,7 @@ src/
 ├── layouts/       Layout.astro — the shared HTML shell + <head> metadata
 ├── pages/         routes — index.astro (home) and 404.astro
 ├── sections/      page sections (Header, About, Experience, Projects, Writing, Footer, Game)
-├── content.config.ts  frontmatter schemas for the content collections
-└── utils.ts       small client-side helpers
+└── content.config.ts  frontmatter schemas for the content collections
 ```
 
 ## Content
@@ -91,6 +90,12 @@ title:
 ```
 
 A title that starts with an image path shows the image (put files in `public/previews/`).
+
+## Color modes
+
+The sun/moon button steps through dark, dark with color, light, and light with color. The choice is saved as
+`theme` in localStorage and set on `<html>` as `data-theme` plus `data-color`. The wave colors
+(`--c1` to `--c3`) and the hover color (`--accent`) are in `src/css/global.css`.
 
 ## Easter egg
 

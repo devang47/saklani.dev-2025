@@ -213,6 +213,36 @@ body {
   --direction: to top;
 }
 
+/*
+  Color modes: <html data-color> on top of data-theme. The waves carry the color: DitherBg reads --c1..3, so keep
+  those 6-digit hex. Text stays as in the plain modes and only turns --accent on hover.
+*/
+html[data-color] {
+  --c1: #780000;
+  --c2: #c1121f;
+  --c3: #7f7a6d; /* cream (#fdf0d5) at half strength: full cream outshines the text */
+  --accent: color-mix(in srgb, var(--c2) 70%, #fdf0d5); /* plain --c2 is too dim to read on near-black */
+}
+
+html[data-color][data-theme="light"] {
+  --c3: #fdf0d5;
+  --accent: var(--c2);
+}
+
+@media screen {
+  html[data-color] {
+    :is(h3 a, [data-hover-preview] a, .social-link, #theme-toggle, .all-projects-link):is(:hover, :focus-visible) {
+      color: var(--accent);
+    }
+
+    [data-hover-preview] a { text-decoration-color: var(--accent); }
+    .nav a:is(.active, :hover, :focus-visible) .nav-indicator { background: var(--accent); }
+    .footer_second { --color: var(--accent); }
+    ::selection { color: #fdf0d5; background: var(--c1); }
+    main img { --tw-grayscale: grayscale(0); }
+  }
+}
+
 /* The theme toggle animates its own circle, so drop the default cross-fade. */
 ::view-transition-old(root),
 ::view-transition-new(root) {

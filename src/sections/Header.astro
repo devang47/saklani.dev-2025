@@ -35,8 +35,6 @@ const {
 ---
 
 <script>
-  import { scrambleAndReveal } from "../utils";
-
   document.querySelectorAll(".social-link").forEach((link) => {
     link.addEventListener("click", (e: any) => {
       const type = e.target.getAttribute("data-type");
@@ -45,23 +43,38 @@ const {
     });
   });
 
+  // Saved value -> spoken name, in the order the toggle steps through them.
+  const MODES = { dark: "dark", "dark-color": "dark with color", light: "light", "light-color": "light with color" };
+  const keys = Object.keys(MODES);
+  const names = Object.values(MODES);
+  const root = document.documentElement;
+  const toggle = document.getElementById("theme-toggle")!;
+  const mode = () => keys.indexOf(root.dataset.theme + ("color" in root.dataset ? "-color" : ""));
+  const next = () => (mode() + 1) % keys.length;
+  const label = () => {
+    toggle.title = `Theme: ${names[mode()]}. Switch to ${names[next()]}`;
+    toggle.setAttribute("aria-label", toggle.title);
+  };
+  label();
+
   const toggleTheme = () => {
-    const root = document.documentElement;
-    const theme = root.dataset.theme === "light" ? "dark" : "light";
-    root.dataset.theme = theme;
+    const theme = keys[next()];
+    root.dataset.theme = theme.split("-")[0];
+    root.toggleAttribute("data-color", theme.endsWith("-color"));
+    label();
     try { localStorage.setItem("theme", theme); } catch {}
     dispatchEvent(new Event("themechange"));
   };
 
   // The new theme opens as a circle from the toggle. Without support or motion it just switches.
-  document.getElementById("theme-toggle")?.addEventListener("click", (e) => {
+  toggle.addEventListener("click", () => {
     if (
       !document.startViewTransition ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return toggleTheme();
 
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const r = toggle.getBoundingClientRect();
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
     const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
@@ -78,14 +91,6 @@ const {
         )
       )
       .catch(() => {}); // skipped, e.g. by a second toggle from the keyboard
-  });
-
-  window.addEventListener("load", () => {
-    const nameRef = document.getElementById("title") as HTMLElement;
-    scrambleAndReveal(nameRef);
-    nameRef.addEventListener("pointerenter", (e) => {
-      if (e.pointerType === "mouse") scrambleAndReveal(nameRef);
-    });
   });
 </script>
 
@@ -194,7 +199,7 @@ const {
     >
       <Document />
     </a>
-    <button id="theme-toggle" type="button" class="print:hidden" aria-label="Switch light/dark theme" title="Switch light/dark theme">
+    <button id="theme-toggle" type="button" class="print:hidden" aria-label="Switch theme" title="Switch theme">
       <svg class="light:hidden" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       <svg class="hidden light:block" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
     </button>
