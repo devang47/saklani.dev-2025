@@ -7,4 +7,4 @@ imageLight: "./chatrooms-light.png"
 imageAlt: "A phone and a computer joined by a direct line"
 ---
 
-Privacy-focused real-time chat and cross-device sharing tool. It supports temporary rooms, live messaging, and peer-to-peer communication for lightweight collaboration and transfer. Designed for fast sharing with minimal friction.
+Temporary, private rooms for chatting and sharing between devices, peer to peer.
