@@ -1,6 +1,6 @@
 ---
 title: "Passerby – Random Video Chat in Rust"
-link: "https://saklani.dev/passerby.mp4"
+link: "https://github.com/devang47/passerby"
 tech: ["Rust", "mio", "WebRTC", "WebSockets", "Axum", "coturn", "Docker", "Caddy"]
 image: "./passerby.png"
 imageLight: "./passerby-light.png"
